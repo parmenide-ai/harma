@@ -45,6 +45,12 @@ For Gemini 4 Neon, choose `agy:gemini-4-neon` and an effort. Harma lists the
 efforts available to your Antigravity account and checks the exact ID again
 before starting an agent.
 
+The December catalog adds `claude-zai:glm-5.4` for a Claude Code setup
+configured with Z.ai Coding Plan. It also adds
+`mmx:minimax-m4` for headless jobs with a MiniMax account. The MiniMax CLI
+uses the provider's effort default. Qwen4 35B A3B is included as benchmark
+data for the documented QwenCloud API.
+
 ## Use several models for one job
 
 A job can hold up to five models in order of preference. When you open a job, its list appears with these keys:
