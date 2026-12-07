@@ -2,6 +2,11 @@
 
 All notable changes to harma, newest first. Versions follow [semantic versioning](https://semver.org/).
 
+## 0.7.2 (2026-12-07)
+
+- Add GLM-5.4 for Z.ai Claude Code setups and MiniMax-M4 for headless jobs via `mmx`.
+- Bundle AA v5.0.2 benchmark data for both models and Qwen4 35B A3B.
+
 ## 0.7.1 (2026-11-25)
 
 - Bundle Artificial Analysis Intelligence Index v5.0.2 scores and benchmark task costs from November 25.
