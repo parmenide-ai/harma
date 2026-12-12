@@ -23,6 +23,14 @@ Code 3 isn't an error: harma needs your confirmation before it starts or instruc
 
 If the task's file in `.harma/prompts/` is gone (for example after `git clean -X`), `wait` and `send --pending` say so: send the task again with `harma send agent_name "…"`, which replaces it.
 
+## A headless job exits at once
+
+`dispatch --headless` exits with code 1 and says "NON PARTITO … uscito subito": the CLI refused the job within its first seconds, and the lines after it are what the CLI wrote on stderr. Fix what it names and dispatch again; harma has already closed the job's terminal, removed a worktree it made for the job, and recorded it without a session. The job's files stay in `.harma/runs/`.
+
+## A model is missing from harma models
+
+For Codex, harma reads the models from `~/.codex/models_cache.json`. Another Codex on the machine, such as the desktop app, can write that list with an older version, which OpenAI sends fewer models. When the list comes from another version than the installed `codex`, harma fetches it again with `codex debug models`, which makes no model call; offline, the model's source says the list may lack models. A model that isn't listed still works with `--model harness:model` when harma's catalog has it and the CLI accepts it.
+
 ## harma wait exits with code 5
 
 The agents still work after `--timeout` seconds (default 540). Run `harma wait` again; the default stays under the 10-minute limit of an agent's shell tool.

@@ -13,6 +13,10 @@ The agent waits on a question, and harma kept the task or message aside. At star
 
 The agent stayed idle even after harma sent the task twice ("COMPITO NON PARTITO"). Read the screen with `harma read <name> --lines 40`. When the agent is ready for input, `harma send <name> --pending`. `harma wait` tries a kept task only once, so after a failed try it stops with code 4 instead of sending again. If it keeps failing, tell the user what the screen shows. If harma says the task's file is gone, send the task again with `harma send <name> "…" --yes` after the user's yes.
 
+## Exit code 1: a headless job exited at once
+
+"NON PARTITO … uscito subito": the CLI refused the job within its first seconds; the lines after it are its stderr. harma closed the job and recorded no session. Tell the user what the CLI said, fix what it names (a flag, a folder, a login) and dispatch again only with the user's yes.
+
 ## Exit code 5: harma wait ran out of time
 
 The agents still work. Run `harma wait` again, or do other work and come back.

@@ -4,7 +4,7 @@
 // model inventory. Other models come from the catalog.
 import { join } from 'node:path';
 import { homedir } from 'node:os';
-import { which, run, readJson, now } from './util.mjs';
+import { which, run, readJson, now, parseJson } from './util.mjs';
 import { harnesses } from './catalog.mjs';
 import { meta } from './harness.mjs';
 
@@ -35,7 +35,7 @@ export async function inventory({ catalog, env = process.env, config = {}, versi
     clis.push({ harness: name, binary: bin, state, version, billing: h.billing, effort_via: h.effort_via });
     if (state !== 'installato') continue;
 
-    const machine = name === 'codex' ? codexModels(env) : null;
+    const machine = name === 'codex' ? await codexModels(env, path, version) : null;
     const hasNeon = name === 'agy' && h.models?.[AGY_NEON];
     const agyIds = hasNeon ? await agyModelIds(path, env) : null;
     const models = machine ?? Object.keys(h.models ?? {}).map((id) => {
@@ -72,16 +72,44 @@ export async function inventory({ catalog, env = process.env, config = {}, versi
   return { fetched_at: now(), clis, models: rows };
 }
 
-function codexModels(env) {
+/**
+ * Codex's models. Its cache records the Codex version that fetched it, and
+ * OpenAI sends each version the models it can run: a list written by another
+ * Codex on this machine (the desktop app, an older install) can lack the
+ * newest. Then the installed Codex is asked again (`codex debug models`: no
+ * model call, it refreshes the cache), and failing that the source says so.
+ */
+async function codexModels(env, bin, versionLine = null) {
   const path = join(env.HOME || homedir(), '.codex', 'models_cache.json');
-  const data = readJson(path);
+  let data = readJson(path);
+  let source = `~/.codex/models_cache.json (${(data?.fetched_at ?? '').slice(0, 10)})`;
+  if (data?.client_version && bin) {
+    // The installed version: the last word of the first line ("codex-cli 0.177.3"), read once per inventory.
+    let line = versionLine;
+    if (!line) {
+      const v = await run(bin, ['--version'], { env, timeout: 10_000 });
+      line = v.ok ? v.stdout.trim().split('\n')[0] : null;
+    }
+    const installed = line ? line.trim().split(/\s+/).pop() : null;
+    if (installed && installed !== data.client_version) {
+      const fresh = await run(bin, ['debug', 'models'], { env, timeout: 30_000 });
+      const list = fresh.ok ? parseJson(fresh.stdout) : null;
+      if (Array.isArray(list?.models)) {
+        data = list;
+        source = `codex debug models (Codex ${installed}, ${now().slice(0, 10)})`;
+      } else {
+        source += `: scritta da Codex ${data.client_version}, installato ${installed}; può mancare qualche modello (codex debug models la aggiorna)`;
+      }
+    }
+  }
   if (!Array.isArray(data?.models)) return null;
+  // Codex marks the models it doesn't offer with visibility "hide".
   return data.models
-    .filter((m) => m.slug && m.visibility !== 'hidden')
+    .filter((m) => m.slug && !['hide', 'hidden'].includes(m.visibility))
     .map((m) => ({
       model: m.slug,
       efforts: (m.supported_reasoning_levels ?? []).map((l) => l.effort).filter(Boolean),
       default: m.default_reasoning_level ?? null,
-      source: `~/.codex/models_cache.json (${(data.fetched_at ?? '').slice(0, 10)})`,
+      source,
     }));
 }

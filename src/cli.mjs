@@ -7,7 +7,7 @@ import { cmdRun } from './run.mjs';
 import { cmdInstall, cmdUninstall, cmdDoctor } from './install.mjs';
 import { HarmaError } from './util.mjs';
 
-const BOOLEAN = new Set(['json', 'yes', 'wait', 'refresh', 'dry-run', 'force', 'all', 'print-only', 'help', 'version', 'workspace', 'open', 'accept', 'show', 'close-tab', 'worktree', 'trust-project', 'headless', 'keep', 'pending', 'off', 'any']);
+const BOOLEAN = new Set(['json', 'yes', 'wait', 'refresh', 'dry-run', 'force', 'all', 'print-only', 'help', 'version', 'workspace', 'open', 'accept', 'show', 'close-tab', 'worktree', 'trust-project', 'headless', 'read-only', 'keep', 'pending', 'off', 'any']);
 
 export function parseArgs(argv) {
   const flags = { _: [] };
@@ -54,12 +54,14 @@ Scegliere i modelli (l'utente valida o cambia le proposte)
 Delegare (con policy "confirm" serve --yes, dopo il consenso dell'utente)
   dispatch --name <n> (--model h:m [--effort e] | --task-type <tipo>) [--prompt "…" | --prompt-file f] [--wait] [--yes]
            [--layout auto|workspace|tab|split[:right|:down]] [--worktree [--branch b] [--base ref]]
-           [--headless [--max-time s]] [--machine <macchina herdr> --cwd <cartella là>]
+           [--headless [--max-time s] [--read-only]] [--machine <macchina herdr> --cwd <cartella là>]
                                  layout auto: dentro herdr un pane accanto all'orchestratore finché c'è
                                  spazio, poi un tab; fuori un workspace per progetto
                                  --worktree: checkout git separato; --base: parte da quel branch o commit
                                  (es. origin/<branch della PR>)
                                  --headless: un compito, una risposta (modo print della CLI), in un pane
+                                 --read-only: il lavoro non scrive (codex --sandbox read-only,
+                                 claude --permission-mode plan); per ricerca e review
                                  --machine: l'agente gira sul server herdr di un'altra macchina
   send <nome> "<testo>" [--wait] [--yes]
                                  harma controlla che l'agente parta; se resta fermo rimanda il testo una volta

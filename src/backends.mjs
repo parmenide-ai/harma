@@ -273,8 +273,10 @@ export class HerdrBackend {
   /**
    * A headless job: a terminal placed like an agent's, where `command`
    * (harma _run <job>) starts once the shell is at its prompt. The runner
-   * reports to herdr and takes the agent's name; harma waits for that name to
-   * know the job started. Returns what start() returns.
+   * reports to herdr on its pane and takes the agent's name; harma knows the
+   * job started when either shows. The name alone is not enough: herdr drops
+   * it when it recognizes the CLI the runner starts, until the runner gives it
+   * back. Returns what start() returns.
    */
   async startHeadless({ name, cwd, root, project, layout, worktree, prepareWorktree, command }) {
     checkAgentName(name);
@@ -288,7 +290,8 @@ export class HerdrBackend {
     }
     okJson(await this.exec(['pane', 'run', at.paneId, command.map(shq).join(' ')]), 'herdr pane run');
     const deadline = Date.now() + this.shellWaitMs;
-    while (!(await this.exec(['agent', 'get', name])).ok) {
+    const runnerOn = async (pane) => String(parseJson((await this.exec(['pane', 'get', pane])).stdout)?.result?.pane?.agent ?? '').startsWith('harma-');
+    while (!(await this.exec(['agent', 'get', name])).ok && !(await runnerOn(at.paneId))) {
       if (Date.now() >= deadline) {
         const screen = (await this.exec(['pane', 'read', at.paneId, '--source', 'recent', '--lines', '20'])).stdout; // plain text
         await this.discard(at, name);
@@ -337,13 +340,14 @@ export class HerdrBackend {
    * Undo a placement whose agent did not start. A worktree harma just created
    * holds no work yet: herdr removes the checkout (never forced, so a changed
    * one stays) and keeps the branch, so the same dispatch can run again.
+   * Returns what close() returns, with worktreeRemoved when the checkout went.
    */
   async discard(at, name) {
     if (at.layout === 'worktree') {
       const res = await this.exec(['worktree', 'remove', '--workspace', at.workspace]);
-      if (res.ok) return;
+      if (res.ok) return { ok: true, detail: 'worktree rimosso', worktreeRemoved: true };
     }
-    await this.close({ tab: at.tabId, pane: at.paneId, layout: at.layout, target: name });
+    return this.close({ tab: at.tabId, pane: at.paneId, layout: at.layout, target: name });
   }
 
   /**
