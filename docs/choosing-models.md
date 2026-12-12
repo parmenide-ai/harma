@@ -51,6 +51,10 @@ configured with Z.ai Coding Plan. It also adds
 uses the provider's effort default. Qwen4 35B A3B is included as benchmark
 data for the documented QwenCloud API.
 
+Select `codex:gpt-6.3-astra` with an effort from low through max.
+Harma shows the bundled Artificial Analysis score and task cost for the
+selected setting.
+
 ## Use several models for one job
 
 A job can hold up to five models in order of preference. When you open a job, its list appears with these keys:

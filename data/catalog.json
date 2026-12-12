@@ -1,11 +1,11 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-07",
-  "registry_updated": "2026-12-07",
+  "generated_at": "2026-12-12",
+  "registry_updated": "2026-12-12",
   "registry_dates": {
-    "models": "2026-12-07",
-    "transports": "2026-12-07",
-    "sources": "2026-12-07"
+    "models": "2026-12-12",
+    "transports": "2026-12-12",
+    "sources": "2026-12-12"
   },
   "source": "controller-models registry",
   "attribution": "Intelligence Index and cost per task: Artificial Analysis (https://artificialanalysis.ai/)",
@@ -1103,6 +1103,43 @@
         "date": "2026-12-07",
         "index_version": "5.0.2"
       }
+    },
+    "gpt-6.3-astra": {
+      "provider": "openai",
+      "display_name": "GPT-6.3 Astra",
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "effort_default": "medium",
+      "pricing": {
+        "input": 8,
+        "output": 40,
+        "source": "openai-pricing",
+        "verified_on": "2026-12-12"
+      },
+      "aa": {
+        "slug": "gpt-6-3-astra",
+        "index": {
+          "high": 61,
+          "low": 43,
+          "max": 64,
+          "medium": 57,
+          "xhigh": 62
+        },
+        "cost_per_task": {
+          "high": 1.95,
+          "low": 0.39,
+          "max": 6.13,
+          "medium": 1.01,
+          "xhigh": 2.74
+        },
+        "date": "2026-12-12",
+        "index_version": "5.0.2"
+      }
     }
   },
   "harnesses": {
@@ -1283,6 +1320,17 @@
             "xhigh",
             "max",
             "ultra"
+          ]
+        },
+        "gpt-6.3-astra": {
+          "name": "gpt-6.3-astra",
+          "names": null,
+          "effort_values": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
           ]
         }
       }
