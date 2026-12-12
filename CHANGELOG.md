@@ -2,7 +2,7 @@
 
 All notable changes to harma, newest first. Versions follow [semantic versioning](https://semver.org/).
 
-## Unreleased
+## 0.7.4 (2026-12-12)
 
 Headless jobs that start, or say why they didn't:
 
