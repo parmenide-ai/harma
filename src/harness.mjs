@@ -41,9 +41,16 @@ export function herdrKind(name) {
 // claude 2.1.3xx -p; codex exec (reads stdin with "-"); agy -p; kimi -p;
 // qwen -p; grok -p (--single); muse exec --prompt-file; mmx text chat
 // --message --non-interactive; vibe --prompt-file.
+// codex exec refuses a folder outside git unless told: harma's own consent
+// covers that (codex-cli 0.177.3). `readOnly` is the CLI's own way to forbid
+// writes, for a job that only reads (--read-only): Codex's sandbox, Claude
+// Code's plan mode. The other CLIs have none harma knows.
 const HEADLESS = {
-  claude: { argv: (a) => [...a, '-p'], prompt: { via: 'stdin' } },
-  codex: { argv: ([bin, ...rest]) => [bin, 'exec', ...rest, '-'], prompt: { via: 'stdin' }, sessionPattern: /session id:\s*([0-9a-f-]{36})/i },
+  claude: { argv: (a, { readOnly } = {}) => [...a, ...(readOnly ? ['--permission-mode', 'plan'] : []), '-p'], prompt: { via: 'stdin' }, readOnly: '--permission-mode plan' },
+  codex: {
+    argv: ([bin, ...rest], { readOnly } = {}) => [bin, 'exec', '--skip-git-repo-check', ...(readOnly ? ['--sandbox', 'read-only'] : []), ...rest, '-'],
+    prompt: { via: 'stdin' }, sessionPattern: /session id:\s*([0-9a-f-]{36})/i, readOnly: '--sandbox read-only',
+  },
   agy: { argv: (a) => a, prompt: { via: 'flag', flag: '-p' } },
   kimi: { argv: (a) => a, prompt: { via: 'flag', flag: '-p' } },
   qwen: { argv: (a) => a, prompt: { via: 'flag', flag: '-p' } },
@@ -58,11 +65,15 @@ export function headlessOf(name) {
   return HEADLESS[name] ?? (meta(name).variantOf ? HEADLESS[meta(name).variantOf] : null) ?? null;
 }
 
-/** The headless argv for a launch spec: {argv, prompt, sessionPattern}. */
-export function headlessSpec(harness, spec) {
+/** The headless argv for a launch spec: {argv, prompt, sessionPattern, readOnly}. */
+export function headlessSpec(harness, spec, { readOnly = false } = {}) {
   const h = headlessOf(harness);
   if (!h) throw new HarmaError(`${harness} non ha una modalità non interattiva nota a harma`);
-  return { argv: h.argv(spec.argv), prompt: h.prompt, sessionPattern: h.sessionPattern ?? null };
+  if (readOnly && !h.readOnly) {
+    const known = Object.keys(HEADLESS).filter((k) => HEADLESS[k].readOnly).join(', ');
+    throw new HarmaError(`harma non conosce una modalità di sola lettura per ${harness}`, { hint: `--read-only vale per ${known}; senza, il lavoro può scrivere nella cartella` });
+  }
+  return { argv: h.argv(spec.argv, { readOnly }), prompt: h.prompt, sessionPattern: h.sessionPattern ?? null, readOnly: readOnly ? h.readOnly : null };
 }
 
 /** Parse "codex:gpt-6.2-astra" or a bare model id (harness inferred from the catalog). */

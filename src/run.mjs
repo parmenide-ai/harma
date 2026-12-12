@@ -3,13 +3,20 @@
 // and to <run_dir>/output.md, and writes <run_dir>/result.json at the end.
 // Under herdr it reports its own lifecycle (working, then idle) on the pane
 // and takes the agent's name, so herdr lists it like any agent; it then stays
-// open, so the result stays visible until harma closes the pane.
+// open, so the result stays visible until harma closes the pane. herdr drops
+// that name when it recognizes the CLI the runner starts (claude, codex, …),
+// and again when that CLI exits, so the runner gives it back while the job
+// runs and for a while after (herdr 0.9.5).
 import { spawn } from 'node:child_process';
 import { readFileSync, writeFileSync, createWriteStream, openSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { run, HarmaError, now } from './util.mjs';
 
 const KILL_GRACE_MS = 5000;
+// How often the runner checks that the job still has its name: often while herdr may still be noticing the CLI, then rarely.
+const NAME_FAST_MS = 500;
+const NAME_FAST_FOR_MS = 20_000;
+const NAME_SLOW_MS = 10_000;
 
 export async function cmdRun(flags, opts = {}) {
   const env = opts.env ?? process.env;
@@ -28,8 +35,13 @@ export async function cmdRun(flags, opts = {}) {
   };
 
   await report('working');
-  if (pane) await herdr(['agent', 'rename', pane, job.name]);
+  const rename = () => herdr(['agent', 'rename', pane, job.name]);
+  if (pane) await rename();
   await reportSession(job.session_id);
+  // Give the job its name back whenever herdr has dropped it.
+  const keepName = async () => {
+    if (pane && !(await herdr(['agent', 'get', job.name])).ok) await rename();
+  };
 
   const prompt = readFileSync(job.prompt_file, 'utf8');
   const argv = [...job.argv];
@@ -56,6 +68,17 @@ export async function cmdRun(flags, opts = {}) {
   };
 
   let stopped = false;
+  let running = true;
+  let waker = null;
+  const watch = (async () => {
+    const t0 = Date.now();
+    const fast = opts.nameFastMs ?? NAME_FAST_MS;
+    const slow = opts.nameSlowMs ?? NAME_SLOW_MS;
+    while (pane && running) {
+      await new Promise((r) => { const t = setTimeout(r, Date.now() - t0 < NAME_FAST_FOR_MS ? fast : slow); t.unref?.(); waker = r; });
+      if (running) await keepName();
+    }
+  })();
   const result = await new Promise((resolve) => {
     let child;
     try {
@@ -83,6 +106,8 @@ export async function cmdRun(flags, opts = {}) {
       resolve({ exit_code: code, signal, timed_out: timedOut });
     });
   });
+  running = false;
+  waker?.();
   await Promise.all([new Promise((r) => answer.end(r)), new Promise((r) => errors.end(r))]);
 
   const final = { ...result, session_id: sessionId, ended_at: now() };
@@ -90,8 +115,11 @@ export async function cmdRun(flags, opts = {}) {
   const tmp = join(job.run_dir, 'result.json.tmp');
   writeFileSync(tmp, JSON.stringify(final, null, 2) + '\n');
   renameSync(tmp, join(job.run_dir, 'result.json'));
+  // Only now wait for a name check still talking to herdr: the result never waits for it.
+  await watch;
   await sessionReported;
   await report('idle');
+  await keepName();
 
   const how = final.error ? `non partito: ${final.error}`
     : final.timed_out ? `fermato dopo ${job.timeout_sec} s`
@@ -102,7 +130,13 @@ export async function cmdRun(flags, opts = {}) {
   // Stay in the foreground: herdr keeps listing the agent (done) until cleanup closes the pane.
   await new Promise((resolve) => {
     const keep = setInterval(() => {}, 60_000);
-    const end = () => { clearInterval(keep); resolve(); };
+    // herdr may clear the name only once it notices the CLI exited, after the check above: keep giving it back for a while.
+    const since = Date.now();
+    const recheck = pane ? setInterval(() => {
+      if (Date.now() - since >= NAME_FAST_FOR_MS) clearInterval(recheck);
+      else keepName();
+    }, opts.nameFastMs ?? NAME_FAST_MS) : null;
+    const end = () => { clearInterval(keep); clearInterval(recheck); resolve(); };
     process.once('SIGTERM', end);
     process.once('SIGHUP', end);
     process.once('SIGINT', end);

@@ -72,7 +72,7 @@ export function codexUsage({ env = process.env, sessionIds, sinceMs = 0 } = {}) 
     for (const e of readJsonl(p)) {
       const pl = e.payload ?? {};
       if (e.type === 'session_meta') {
-        s = { harness: 'codex', session_id: pl.id, model: null, effort: null, cwd: pl.cwd ?? null, started_at: pl.timestamp ?? e.timestamp, input: 0, cache_read: 0, output: 0, reasoning: 0 };
+        s = { harness: 'codex', session_id: pl.id, model: null, effort: null, cwd: pl.cwd ?? null, started_at: pl.timestamp ?? e.timestamp, originator: pl.originator ?? null, input: 0, cache_read: 0, output: 0, reasoning: 0 };
       } else if (s && e.type === 'turn_context') {
         s.model = pl.model ?? s.model;
         s.effort = pl.effort ?? s.effort;
@@ -89,10 +89,17 @@ export function codexUsage({ env = process.env, sessionIds, sinceMs = 0 } = {}) 
   return out;
 }
 
-/** Codex session started in <cwd> at or after <sinceMs> (the first one). */
-export function findCodexSession({ env = process.env, cwd, sinceMs }) {
+/**
+ * The interactive Codex session started in <cwd> at or after <sinceMs> (the
+ * first one), other than those in <exclude> (other agents'). A `codex exec`
+ * run there in the meantime (by the user, an orchestrator, a headless job) is
+ * never an interactive agent's session.
+ */
+export function findCodexSession({ env = process.env, cwd, sinceMs, exclude = [] }) {
+  const skip = new Set(exclude);
   const sessions = codexUsage({ env, sinceMs: sinceMs - 60_000 })
     .filter((s) => s.cwd === cwd && Date.parse(s.started_at ?? 0) >= sinceMs - 5_000)
+    .filter((s) => s.originator !== 'codex_exec' && !skip.has(s.session_id))
     .sort((a, b) => Date.parse(a.started_at) - Date.parse(b.started_at));
   return sessions[0]?.session_id ?? null;
 }

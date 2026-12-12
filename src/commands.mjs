@@ -388,7 +388,8 @@ export async function cmdDispatch(flags, opts = {}) {
   if (!binary && !machine) {
     throw new HarmaError(`${spec.argv[0]} non è installato su questa macchina`, { hint: 'Vedi harma models per le CLI disponibili' });
   }
-  const hs = headless ? headlessSpec(pick.harness, spec) : null;
+  if (flags['read-only'] && !headless) throw new HarmaError('--read-only vale per i lavori non interattivi', { hint: `harma dispatch --name ${flags.name} … --headless --read-only` });
+  const hs = headless ? headlessSpec(pick.harness, spec, { readOnly: Boolean(flags['read-only']) }) : null;
   const notes = [...spec.notes];
   if (autoHeadless) notes.push(`herdr non riconosce ${pick.harness} come agente: lavoro non interattivo, un compito e una risposta`);
   if (machine) notes.push(`CLI e modelli non verificati su ${machine}: harma conosce solo quelli di questa macchina`);
@@ -396,7 +397,7 @@ export async function cmdDispatch(flags, opts = {}) {
     agent: flags.name, task_type: flags['task-type'] ?? null,
     harness: pick.harness, model: pick.model, effort: pick.effort, why: pick.why,
     cwd, argv: hs ? hs.argv : spec.argv, env: spec.env, notes,
-    mode: headless ? 'headless' : 'interactive', machine,
+    mode: headless ? 'headless' : 'interactive', machine, read_only: Boolean(hs?.readOnly),
     prompt_chars: prompt?.length ?? 0, policy: cfg.dispatch_policy,
     layout: flags.worktree ? 'worktree' : (flags.layout ?? cfg.herdr?.layout ?? 'auto'),
     worktree: flags.worktree ? { branch: flags.branch ?? `harma/${flags.name}`, ...(flags.base ? { base: flags.base } : {}) } : null,
@@ -421,7 +422,7 @@ export async function cmdDispatch(flags, opts = {}) {
       `Motivo: ${gate.reason}`,
       `Agente ${plan.agent}: ${plan.harness}:${plan.model} @ ${plan.effort ?? 'default'} (${plan.why})`,
       `Comando: ${plan.argv.join(' ')}${hs ? ` ${promptHint(hs.prompt)}` : ''}${Object.keys(plan.env).length ? `  env ${JSON.stringify(plan.env)}` : ''}`,
-      `Modo: ${headless ? 'non interattivo (un compito, una risposta; nessuno risponde alle richieste di permesso)' : 'interattivo'}${machine ? ` · macchina: ${machine}` : ''}`,
+      `Modo: ${headless ? 'non interattivo (un compito, una risposta; nessuno risponde alle richieste di permesso)' : 'interattivo'}${hs?.readOnly ? ` · sola lettura (${hs.readOnly})` : ''}${machine ? ` · macchina: ${machine}` : ''}`,
       `Dove: ${plan.worktree ? `worktree su branch ${plan.worktree.branch}${plan.worktree.base ? ` da ${plan.worktree.base}` : ''}` : `layout ${plan.layout}`} · fiducia nella cartella: ${trustBy}`,
       ...plan.notes.map((n) => `Nota: ${n}`),
       'Se l\'utente approva, ripeti lo stesso comando con --yes.',
@@ -480,10 +481,10 @@ export async function cmdDispatch(flags, opts = {}) {
     type: 'started', agent: flags.name, harness: pick.harness, model: pick.model, effort: pick.effort,
     task_type: flags['task-type'] ?? null, backend: backend.name, target: targetOf(started), mode: plan.mode, run_dir: runDir,
     cwd: agentCwd, worktree: started.worktree ?? null, session_id: spec.sessionId, why: pick.why, confirmed_by: gate.by, started_ms: startedMs,
-    ...(museBefore.length ? { muse_before: museBefore } : {}),
+    ...(museBefore.length ? { muse_before: museBefore } : {}), ...(plan.read_only ? { read_only: true } : {}),
   });
   if (flags.keep) appendEvent(c.root, { type: 'keep', agent: flags.name, on: true, by: 'dispatch --keep' });
-  if (headless) return headlessStarted(c, flags, { plan, started, pick, backend, runDir, sid: spec.sessionId, prompt, pollMs: opts.pollMs });
+  if (headless) return headlessStarted(c, flags, { plan, started, pick, backend, runDir, sid: spec.sessionId, prompt, pollMs: opts.pollMs, earlyExitMs: opts.earlyExitMs });
   const trusted = await maybeTrust(c, cfg, backend, { agent: flags.name, harness: pick.harness, cwd: agentCwd, started });
   const look = { name: started.target, harness: pick.harness, cwd: agentCwd, sinceMs: startedMs, env: c.env, exclude: [...knownSessions(c.root), ...museBefore] };
   let sid = spec.sessionId ?? await discoverSession(backend, look);
@@ -661,17 +662,43 @@ function resultLabel(r) {
   return r.exit_code === 0 ? 'done' : `errore (exit ${r.exit_code ?? r.signal})`;
 }
 
-/** After a headless start: optionally wait for the answer, then report. */
-async function headlessStarted(c, flags, { plan, started, pick, backend, runDir, sid, prompt, pollMs = 1000 }) {
-  let result = null;
-  if (flags.wait) {
-    const deadline = Date.now() + Number(flags.timeout ?? 600) * 1000;
-    while (!(result = runResult({ run_dir: runDir })) && Date.now() < deadline) await new Promise((r) => setTimeout(r, pollMs));
+// A CLI that refuses to start (a flag it lacks, a folder it won't run in) exits within moments.
+const EARLY_EXIT_MS = 3000;
+
+// A job harma stopped at its own --max-time is not a CLI that refused it.
+const failedRun = (r) => Boolean(r && (r.error || (!r.timed_out && r.exit_code !== 0)));
+
+/** The last lines a headless job wrote on stderr or, without any, on stdout. */
+function runTail(runDir, lines = 8) {
+  for (const f of ['stderr.log', 'output.md']) {
+    let text = '';
+    try { text = readFileSync(join(runDir, f), 'utf8').trim(); } catch { /* not written */ }
+    if (text) return text.split('\n').slice(-lines).join('\n');
   }
+  return '';
+}
+
+/**
+ * After a headless start: a job that already failed is reported as such;
+ * otherwise optionally wait for the answer, then report.
+ */
+async function headlessStarted(c, flags, { plan, started, pick, backend, runDir, sid, prompt, pollMs = 1000, earlyExitMs = EARLY_EXIT_MS }) {
+  const t0 = Date.now();
+  const resultWithin = async (ms, step) => {
+    const deadline = Date.now() + ms;
+    let r;
+    while (!(r = runResult({ run_dir: runDir })) && Date.now() < deadline) await new Promise((res) => setTimeout(res, step));
+    return r;
+  };
+  let result = await resultWithin(earlyExitMs, Math.min(pollMs, 100));
+  if (failedRun(result)) return headlessFailed(c, flags, { started, pick, backend, runDir, result, sid });
+  // --timeout limits the whole wait, the first seconds' watch included.
+  if (flags.wait && !result) result = await resultWithin(Number(flags.timeout ?? 600) * 1000 - (Date.now() - t0), pollMs);
   appendEvent(c.root, { type: 'prompted', agent: flags.name, chars: prompt.length });
   if (result?.session_id && result.session_id !== sid) appendEvent(c.root, { type: 'session', agent: flags.name, session_id: result.session_id, source: 'harma _run' });
   const output = join(runDir, 'output.md');
-  const answer = result ? readFileSync(output, 'utf8') : null;
+  let answer = null;
+  if (result) try { answer = readFileSync(output, 'utf8'); } catch { answer = ''; }
   const data = { started: true, plan, target: started, mode: 'headless', session_id: result?.session_id ?? sid ?? null, output, result, answer, exitCode: 0 };
   emit(c, flags, data, () => [
     `Avviato ${flags.name} (non interattivo): ${pick.harness}:${pick.model} @ ${pick.effort ?? 'default'} su ${backend.name} (${where(started)})`,
@@ -680,6 +707,37 @@ async function headlessStarted(c, flags, { plan, started, pick, backend, runDir,
     ...(flags.wait ? [result ? `Esito: ${resultLabel(result)}` : `Ancora in corso dopo ${flags.timeout ?? 600} s: leggi più tardi con harma read ${flags.name}`] : [`Leggi la risposta con: harma read ${flags.name}`]),
     ...plan.notes.map((n) => `Nota: ${n}`),
     ...(answer !== null ? ['', answer.trimEnd()] : []),
+  ].join('\n'));
+  return data;
+}
+
+/**
+ * A headless job whose CLI exited with an error right away: nothing to wait
+ * for or to resume. Its terminal is closed (a worktree made for it is
+ * removed, as when a start fails, so the same dispatch can run again), it is
+ * recorded closed with no session (it never opened one, not even one whose
+ * id harma chose up front), and dispatch fails with what the CLI said.
+ */
+async function headlessFailed(c, flags, { started, pick, backend, runDir, result, sid }) {
+  const how = resultLabel(result);
+  const said = runTail(runDir);
+  let closed;
+  try {
+    closed = started.layout === 'worktree' && typeof backend.discard === 'function'
+      ? await backend.discard({ layout: started.layout, workspace: started.workspace, tabId: started.tab, paneId: started.pane }, started.target)
+      : await backend.close({ ...targetOf(started), target: started.target });
+  } catch (e) {
+    closed = { ok: false, detail: e.message };
+  }
+  if (sid) appendEvent(c.root, { type: 'session', agent: flags.name, session_id: null, source: 'dispatch: la CLI è uscita subito' });
+  appendEvent(c.root, { type: 'closed', agent: flags.name, session_id: null, result: how, last_status: how, by: 'dispatch: la CLI è uscita subito' });
+  const wtLeft = started.worktree && !closed.worktreeRemoved ? started.worktree : null;
+  const data = { started: false, failed: true, target: started, mode: 'headless', session_id: null, result, stderr: said, run_dir: runDir, closed: closed.ok, worktree_left: wtLeft?.path ?? null, exitCode: 1 };
+  emit(c, flags, data, () => [
+    `NON PARTITO: ${flags.name} (${pick.harness}:${pick.model}) è uscito subito, ${how}.`,
+    ...(said ? ['La CLI ha scritto:', ...said.split('\n').map((l) => `  ${l}`)] : ['La CLI non ha scritto niente.']),
+    `File del lavoro in ${runDir}. ${closed.ok ? `Il suo terminale è chiuso${closed.worktreeRemoved ? ' e il suo worktree rimosso' : ''}.` : `Terminale non chiuso: ${closed.detail}`}`,
+    ...(wtLeft ? [`Worktree lasciato in ${wtLeft.path} (branch ${wtLeft.branch}): toglilo con git worktree remove prima di ripetere lo stesso dispatch.`] : []),
   ].join('\n'));
   return data;
 }
@@ -736,12 +794,19 @@ async function discoverSession(backend, { name, harness, cwd, sinceMs, env, excl
     } catch { /* fall through */ }
   }
   // Codex's logs and Muse's session list are on this machine: no use for an agent on another one.
-  if (harness === 'codex' && !backend.machine) return findCodexSession({ env, cwd, sinceMs });
+  if (harness === 'codex' && !backend.machine) return findCodexSession({ env, cwd, sinceMs, exclude });
   if (harness === 'muse' && !backend.machine) return findMuseSession({ env, cwd, exclude });
   return null;
 }
 
 const sessionSource = (backend, harness) => (harness === 'muse' ? 'muse sessions' : backend.name);
+
+/**
+ * Whether an agent's session may be looked up in Codex's logs. Not for a
+ * headless job: its runner read the session from the CLI's output, and one
+ * that saw none had none (a job that failed before opening it).
+ */
+const codexLookup = (a) => a.harness === 'codex' && a.mode !== 'headless' && !a.target?.machine;
 
 /** Every session ID in the registry: an agent's new session is none of these. */
 function knownSessions(root) {
@@ -1084,8 +1149,9 @@ function backendOf(c, cfg, a, opts) {
  * registry records it closed, with the session ID if harma can still find one.
  */
 function closeGone(c, a) {
-  const sid = a.session_id ?? (a.harness === 'codex' && !a.target?.machine ? findCodexSession({ env: c.env, cwd: a.cwd, sinceMs: Date.parse(a.started_at) }) : null);
-  if (sid && sid !== a.session_id) appendEvent(c.root, { type: 'session', agent: a.name, session_id: sid, source: 'log codex' });
+  const ran = runResult(a)?.session_id ?? null;
+  const sid = a.session_id ?? ran ?? (codexLookup(a) ? findCodexSession({ env: c.env, cwd: a.cwd, sinceMs: Date.parse(a.started_at), exclude: knownSessions(c.root) }) : null);
+  if (sid && sid !== a.session_id) appendEvent(c.root, { type: 'session', agent: a.name, session_id: sid, source: sid === ran ? 'harma _run' : 'log codex' });
   appendEvent(c.root, { type: 'closed', agent: a.name, session_id: sid ?? null, last_status: 'non trovato', by: 'fuori da harma' });
 }
 
@@ -1299,7 +1365,7 @@ export async function cmdCleanup(flags, opts = {}) {
     }
     let sid = a.session_id ?? result?.session_id ?? l?.sessionId ?? null;
     let source = a.session_id ? 'registro' : result?.session_id ? 'harma _run' : (l?.sessionId ? a.backend : null);
-    if (!sid && a.harness === 'codex' && !a.target?.machine) { sid = findCodexSession({ env: c.env, cwd: a.cwd, sinceMs: Date.parse(a.started_at) }); source = sid ? 'log codex' : null; }
+    if (!sid && codexLookup(a)) { sid = findCodexSession({ env: c.env, cwd: a.cwd, sinceMs: Date.parse(a.started_at), exclude: knownSessions(c.root) }); source = sid ? 'log codex' : null; }
     if (a.harness === 'muse' && a.mode !== 'headless' && !a.target?.machine && status !== 'non trovato') {
       // Never a session that ran before the agent started (the user's own, an orchestrator's), nor another agent's.
       const exclude = [...knownSessions(c.root), ...(a.muse_before ?? [])];

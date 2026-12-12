@@ -62,7 +62,13 @@ herdr starts an agent only in a pane whose shell is at its prompt. A new pane, a
 
 `dispatch --headless` runs one task in the CLI's print mode (`claude -p`, `codex exec`, `agy -p`, …): the agent answers once and ends, with no conversation to continue. Use it for extraction, research or a review whose answer you just read; keep interactive agents for work you'll follow up on.
 
-harma writes the task, the job and later the answer to `.harma/runs/<agent>-<time>/`, and types its own runner (`harma _run`) in a terminal placed like any agent's. On herdr the runner waits for the shell to reach its prompt, then reports to herdr: the pane shows up as an agent with its name, `working` while the CLI runs and `done` after. It stays open until `cleanup` closes it. On herdr-core it runs in a background terminal and ends with the CLI.
+harma writes the task, the job and later the answer to `.harma/runs/<agent>-<time>/`, and types its own runner (`harma _run`) in a terminal placed like any agent's. On herdr the runner waits for the shell to reach its prompt, then reports to herdr: the pane shows up as an agent with its name, `working` while the CLI runs and `done` after. herdr drops that name when it recognizes the CLI the runner starts (`claude`, `codex`, …), so the runner gives it back while the job runs, and `dispatch` knows the job started from its pane. The pane stays open until `cleanup` closes it. On herdr-core the runner runs in a background terminal and ends with the CLI.
+
+A CLI that refuses the job exits within moments, for example `codex exec` in a folder it won't run in. `dispatch` watches the job for its first 3 seconds: when it has already ended with an error, `dispatch` exits with code 1 and shows what the CLI wrote on stderr, closes the job's terminal (removing a worktree made for it, so the same dispatch can run again), and records it closed with no session.
+
+`--read-only` runs the job in the CLI's own read-only mode, for research and reviews that must not change files: `codex exec --sandbox read-only`, which overrides a `sandbox_mode` in Codex's configuration, and Claude Code's `--permission-mode plan`. harma refuses `--read-only` for the other CLIs, since it doesn't know their read-only mode, and for interactive agents.
+
+`codex exec` refuses a folder outside a git repository unless told otherwise: harma passes `--skip-git-repo-check`, since your yes to the dispatch covers that folder. Inside a repository the flag changes nothing.
 
 - `harma read <agent>` prints the answer from `output.md`, partial while the job runs; `--lines` keeps the last lines
 - `dispatch --headless --wait` waits for the answer and prints it; `--timeout` (default 600 s) limits the wait, not the job
@@ -175,7 +181,7 @@ harma wait builder reviewer --timeout 540
 A session ID lets the agent CLI reopen a conversation with its full context. harma records it as soon as it's known:
 
 - **Claude Code**: harma generates the ID and passes it with `--session-id` when it starts the agent
-- **Codex**: Codex creates the ID on its first turn; harma reads it from herdr's agent detection, or from `~/.codex/sessions` by matching the folder and start time. For a headless `codex exec`, harma reads it from the job's output
+- **Codex**: Codex creates the ID on its first turn; harma reads it from herdr's agent detection, or from `~/.codex/sessions` by matching the folder and start time, skipping `codex exec` runs and sessions other agents already have. For a headless `codex exec`, harma reads it only from the job's output: a job that ended before Codex opened a session has none, even when someone ran `codex exec` in the same folder meanwhile
 - **Muse**: harma reads it from `muse sessions --json`, which lists the sessions Muse runs on this machine: the agent's is the one harma doesn't know yet in the agent's folder. When several fit, harma doesn't guess
 
 Other CLIs run normally, but harma can resume only Claude Code, Codex and Muse sessions.

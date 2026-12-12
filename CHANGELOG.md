@@ -2,6 +2,18 @@
 
 All notable changes to harma, newest first. Versions follow [semantic versioning](https://semver.org/).
 
+## 0.7.4 (2026-12-12)
+
+Headless jobs that start, or say why they didn't:
+
+- **Headless jobs on herdr start again**: herdr drops the name harma gives a job as soon as it recognizes the CLI inside (`claude -p`, `codex exec`), so `dispatch` waited for a name that never came, declared `harma _run non è partito` after 20 seconds and closed the pane, killing a job that was running. harma now knows the job started from its pane, and the runner gives the job its name back while it runs
+- **`codex exec` outside a git repository**: harma passes `--skip-git-repo-check`. Before, Codex 0.177 refused the job in a folder that isn't a repository ("Not inside a trusted directory"), and trusting the folder in Codex's configuration didn't help
+- **A job that exits at once fails the dispatch**: when the CLI ends with an error within 3 seconds, `dispatch` exits with code 1, shows what the CLI wrote on stderr, closes the job's terminal (and removes a worktree made for it) and records it with no session. Before, it answered `started: true` and only `harma wait` showed the error
+- **`dispatch --headless --read-only`**: research and reviews that must not change files run in the CLI's own read-only mode, `codex exec --sandbox read-only` (over a `sandbox_mode` in Codex's configuration) or Claude Code's `--permission-mode plan`. harma refuses it for CLIs whose read-only mode it doesn't know
+- **No session from someone else**: a headless job that ended before Codex opened a session got, at `cleanup`, the next `codex exec` run in the same folder, for example one the orchestrator ran by hand, and `harma resume` would have reopened that. A headless job now takes its session only from its own output. For interactive Codex agents, the search in `~/.codex/sessions` skips `codex exec` runs and sessions other agents already have
+- **Codex's model list from another Codex**: `~/.codex/models_cache.json` can be written by another Codex on the machine, such as the desktop app, with an older version that OpenAI sends fewer models (GPT-6.3 Astra was missing). When the list comes from another version than the installed `codex`, harma fetches it again with `codex debug models`, which makes no model call; offline, the source column says the list may lack models
+- **Models Codex hides**: `harma models` listed models Codex marks hidden, such as `codex-auto-review` and `gpt-reserve`, as usable. Codex marks them `"hide"`, and harma looked for `"hidden"`
+
 ## 0.7.3 (2026-12-12)
 
 - Add GPT-6.3 Astra to the Codex catalog from low through max effort, with Artificial Analysis v5.0.2 scores and benchmark task costs.

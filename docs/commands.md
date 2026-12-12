@@ -66,7 +66,7 @@ These commands start or instruct an agent, so under the `confirm` policy they ne
 - `--author harness:model`: with `--task-type review` and no saved choice, excludes that vendor
 - `--layout auto|workspace|tab|split[:right|:down]`: where the agent opens in herdr (default: the project's layout, `auto`: beside the orchestrator while there is room, then a tab)
 - `--worktree [--branch name] [--base ref]`: gives the agent its own git worktree on `harma/agent_name`, or the branch you name (herdr only); `--base` starts it from that branch or commit, such as a pull request's `origin/feature-x`. harma answers the folder-trust dialog there only when that commit is already in a branch of the project; see [folder trust](agents-and-sessions.md#folder-trust)
-- `--headless [--max-time seconds]`: runs the task once in the CLI's print mode and keeps the answer in `.harma/runs/`; needs `--prompt` or `--prompt-file`; see [headless jobs](agents-and-sessions.md#headless-jobs)
+- `--headless [--max-time seconds] [--read-only]`: runs the task once in the CLI's print mode and keeps the answer in `.harma/runs/`; needs `--prompt` or `--prompt-file`. `--read-only` uses the CLI's read-only mode (Codex and Claude Code only). A job whose CLI exits with an error within 3 seconds fails the dispatch with code 1 and its stderr; see [headless jobs](agents-and-sessions.md#headless-jobs)
 - `--machine name --cwd folder`: runs the agent on another machine's herdr server, in that folder; see [another machine](agents-and-sessions.md#another-machine)
 - `--keep`: `cleanup` leaves the agent open until you name it; see `keep` below
 

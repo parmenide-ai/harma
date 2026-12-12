@@ -4,6 +4,14 @@ import { mkdtempSync, mkdirSync, writeFileSync, chmodSync, readFileSync, existsS
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 
+// What a headless job's runner leaves when its CLI ends: FAKE_RUN_FAIL=<stderr> is a CLI that exits at once with that error.
+const FAKE_RUN_END = `const fakeRunEnd = (job) => {
+  const failed = process.env.FAKE_RUN_FAIL;
+  fs.writeFileSync(job.run_dir + '/output.md', failed ? '' : 'risposta a: ' + fs.readFileSync(job.prompt_file, 'utf8') + String.fromCharCode(10));
+  fs.writeFileSync(job.run_dir + '/stderr.log', failed ? failed + String.fromCharCode(10) : '');
+  fs.writeFileSync(job.run_dir + '/result.json', JSON.stringify({ exit_code: failed ? 1 : 0, signal: null, session_id: failed ? null : job.session_id ?? 'run-sess-1', ended_at: 'now' }));
+};`;
+
 const FAKE_HERDR = `#!/usr/bin/env node
 const fs = require('fs');
 const S = process.env.FAKE_STATE;
@@ -16,6 +24,7 @@ if (a[0] === '--machine') { h.machines = [...(h.machines ?? []), a[1]]; a = a.sl
 const save = () => fs.writeFileSync(S, JSON.stringify(st));
 const ok = (result) => { save(); console.log(JSON.stringify({ id: 'cli', result })); process.exit(0); };
 const fail = (code, message) => { save(); console.error(JSON.stringify({ error: { code, message } })); process.exit(1); };
+${FAKE_RUN_END}
 const [g, c] = a;
 if (g === 'status') { save(); console.log('server:\\n  status: running\\n  version: 0.9.5'); process.exit(0); }
 // Like herdr: a workspace starts with a root tab; closing its last tab closes it; ids are never reused.
@@ -80,21 +89,21 @@ if (g === 'pane' && c === 'process-info') {
   return ok({ process_info: { pane_id: arg('--pane'), shell_pid: 100, foreground_processes: busy ? [{ pid: 101, name: 'git' }, { pid: 100, name: 'zsh' }] : [{ pid: 100, name: 'zsh' }] } });
 }
 // pane run of "harma _run <job>": the runner names itself after the job (unless FAKE_RUN_DEAD);
-// FAKE_RUN_FINISH=1 also lets it finish at once, writing its answer and result.
+// FAKE_RUN_FINISH=1 also lets it finish at once, writing its answer and result;
+// FAKE_RUN_FAIL=<stderr> makes its CLI exit at once with that error;
+// FAKE_RUN_NAME_DROPPED=1: herdr dropped the job's name on seeing the CLI (the runner reported on the pane).
 if (g === 'pane' && c === 'run' && / _run /.test(a[3] ?? '')) {
   h.runs = [...(h.runs ?? []), { pane: a[2], command: a[3] }];
   if (process.env.FAKE_RUN_DEAD) return ok({ queued: true });
   const jobPath = a[3].split(' ').pop().replace(/^'|'$/g, '');
   const job = JSON.parse(fs.readFileSync(jobPath, 'utf8'));
-  const done = Boolean(process.env.FAKE_RUN_FINISH);
-  h.agents.push({ name: job.name, agent: 'harma-' + job.harness, pane_id: a[2], tab_id: a[2].replace(':p', ':t'), agent_status: done ? 'done' : 'working', cwd: '/x', agent_session: null });
-  if (done) {
-    fs.writeFileSync(job.run_dir + '/output.md', 'risposta a: ' + fs.readFileSync(job.prompt_file, 'utf8') + String.fromCharCode(10));
-    fs.writeFileSync(job.run_dir + '/result.json', JSON.stringify({ exit_code: 0, signal: null, session_id: job.session_id ?? 'run-sess-1', ended_at: 'now' }));
-  }
+  const done = Boolean(process.env.FAKE_RUN_FINISH || process.env.FAKE_RUN_FAIL);
+  h.agents.push({ name: process.env.FAKE_RUN_NAME_DROPPED ? null : job.name, agent: 'harma-' + job.harness, pane_id: a[2], tab_id: a[2].replace(':p', ':t'), agent_status: done ? 'done' : 'working', cwd: '/x', agent_session: null });
+  if (done) fakeRunEnd(job);
   return ok({ queued: true });
 }
 if (g === 'pane' && c === 'run') return ok({ queued: true });
+if (g === 'pane' && c === 'get') { const ag = h.agents.find((x) => x.pane_id === a[2]); return ok({ pane: { pane_id: a[2], agent: ag?.agent ?? null, agent_status: ag?.agent_status ?? 'unknown' } }); }
 if (g === 'pane' && c === 'read') { save(); console.log('~ ❯ node harma _run job.json' + String.fromCharCode(10) + 'zsh: command not found: node'); process.exit(0); }
 // The runner's own reports, as herdr records them on the pane.
 if (g === 'pane' && c === 'report-agent') {
@@ -234,8 +243,11 @@ const out = (o) => { save(); console.log(JSON.stringify(o)); process.exit(0); };
 const [g] = a;
 if (g === '--version') { save(); console.log('hc 0.1.19'); process.exit(0); }
 if (g === 'server') out({ running: true });
+${FAKE_RUN_END}
 if (g === 'run') {
   h.n++;
+  const jobArg = a.indexOf('_run') >= 0 ? a[a.indexOf('_run') + 1] : null;
+  if (jobArg && process.env.FAKE_RUN_FAIL) fakeRunEnd(JSON.parse(fs.readFileSync(jobArg, 'utf8')));
   const labels = {}; a.forEach((x, i) => { if (x === '--label') { const [k, v] = a[i + 1].split('='); labels[k] = v; } });
   const t = { address: 't' + h.n, name: a[a.indexOf('--name') + 1], cwd: a[a.indexOf('--cwd') + 1], labels, state: 'running', status: { status: 'idle' }, argv: a.slice(a.indexOf('--') + 1) };
   h.terms.push(t); out(t);
@@ -314,7 +326,8 @@ export function sandbox({ codexbar = CODEXBAR_FIXTURE, bins = ['herdr', 'hc', 'c
       writeFileSync(p, typeof content === 'string' ? content : JSON.stringify(content));
       return p;
     },
-    opts(extra = {}) { return { env, cwd: project, out: (s) => lines.push(s), ...extra }; },
+    // earlyExitMs: how long dispatch watches a headless job for a CLI that exits at once (3 s for real).
+    opts(extra = {}) { return { env, cwd: project, out: (s) => lines.push(s), earlyExitMs: 150, ...extra }; },
   };
 }
 
