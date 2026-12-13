@@ -2,6 +2,18 @@
 
 All notable changes to harma, newest first. Versions follow [semantic versioning](https://semver.org/).
 
+## 0.8.0 (2026-12-13)
+
+harma runs more than agents: images, video, speech, transcription and music.
+
+- **Six media jobs**: `immagini`, `modifica-immagini`, `video`, `voce`, `trascrizione` and `musica` join the agent jobs, with English aliases (`image`, `image-edit`, `tts`, `transcribe`, `music`). `harma dispatch --task-type immagini --prompt "…" [--input file] [--out path]` runs the job through a media CLI and writes the result to a file: `--out` names it, otherwise it lands in `.harma/runs/<job>/out/`. `--wait` returns the file's path, and `harma read` lists the files once the job ends
+- **Two media CLIs**: the Gemini API CLI (`gemini-api`) for all six jobs, with Nano Banana 3, Gemini Omni Flash 1.2, Gemini 3.8 Flash TTS, Gemini 3.5 Transcribe and Lyria 3.5; MiniMax's `mmx` for images (image-01), video (Hailuo 2.3, `--input` as first frame), speech (Speech 2.8 HD) and music (Music 2.6, which writes the lyrics from the description). Each command was checked with the CLI's `--dry-run`
+- **Chosen by Artificial Analysis's media leaderboards**: a media job ranks its models by Elo from blind comparisons, or by word error rate for transcription, instead of the Intelligence Index. `harma rank --task-type <job>` shows the leaderboard, `harma route <job>` and `harma select` propose from it, and the selection screen lists only the models that do each job, with no effort step. `harma rank --refresh` reads the free media leaderboards too, one request each
+- **`harma models`** shows the media CLIs and a `lavori` column: `agente`, or the media jobs a model does
+- Media models live in `data/media.json`, which harma maintains, since the registry that generates `data/catalog.json` doesn't list them yet
+- Every generation is billed by the provider and needs the user's yes, like any dispatch; a request the provider refuses (no billing on the API key, a quota) fails the dispatch at once with its message
+- **Setting up Nano Banana 3**: the docs explain how to install the Gemini API CLI, why the API is billed apart from the Gemini app, how Google AI Pro and Ultra subscribers spend their monthly Google Cloud credits on it, and what "limit: 0 requests per day on Free Tier" means. `harma doctor` lists the media CLIs it finds
+
 ## 0.7.4 (2026-12-12)
 
 Headless jobs that start, or say why they didn't:
