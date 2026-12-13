@@ -5,11 +5,19 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 
 // What a headless job's runner leaves when its CLI ends: FAKE_RUN_FAIL=<stderr> is a CLI that exits at once with that error.
+// A media job (job.outputs) also writes its file: out.png in its folder, or the --out file.
 const FAKE_RUN_END = `const fakeRunEnd = (job) => {
   const failed = process.env.FAKE_RUN_FAIL;
   fs.writeFileSync(job.run_dir + '/output.md', failed ? '' : 'risposta a: ' + fs.readFileSync(job.prompt_file, 'utf8') + String.fromCharCode(10));
   fs.writeFileSync(job.run_dir + '/stderr.log', failed ? failed + String.fromCharCode(10) : '');
-  fs.writeFileSync(job.run_dir + '/result.json', JSON.stringify({ exit_code: failed ? 1 : 0, signal: null, session_id: failed ? null : job.session_id ?? 'run-sess-1', ended_at: 'now' }));
+  let files;
+  if (job.outputs && !failed) {
+    const file = job.outputs.file || job.outputs.dir + '/out.png';
+    fs.mkdirSync(require('path').dirname(file), { recursive: true });
+    fs.writeFileSync(file, 'PNG');
+    files = [file];
+  }
+  fs.writeFileSync(job.run_dir + '/result.json', JSON.stringify({ exit_code: failed ? 1 : 0, signal: null, session_id: failed || job.outputs ? null : job.session_id ?? 'run-sess-1', ended_at: 'now', ...(job.outputs ? { files: files ?? [] } : {}) }));
 };`;
 
 const FAKE_HERDR = `#!/usr/bin/env node
@@ -298,7 +306,7 @@ export function sandbox({ codexbar = CODEXBAR_FIXTURE, bins = ['herdr', 'hc', 'c
   const bin = join(root, 'bin');
   const project = join(root, 'project');
   for (const d of [home, bin, project]) mkdirSync(d, { recursive: true });
-  const files = { herdr: FAKE_HERDR, hc: FAKE_HC, codexbar: fakeCodexbar(codexbar), claude: VERSION('claude'), codex: VERSION('codex-cli'), kimi: VERSION('kimi'), agy: FAKE_AGY, mmx: VERSION('mmx'), muse: FAKE_MUSE };
+  const files = { herdr: FAKE_HERDR, hc: FAKE_HC, codexbar: fakeCodexbar(codexbar), claude: VERSION('claude'), codex: VERSION('codex-cli'), kimi: VERSION('kimi'), agy: FAKE_AGY, mmx: VERSION('mmx'), muse: FAKE_MUSE, 'gemini-api': VERSION('gemini-api') };
   for (const name of bins) {
     const p = join(bin, name);
     writeFileSync(p, files[name]);

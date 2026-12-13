@@ -85,7 +85,7 @@ export function agentsFromEvents(events) {
         Object.assign(cur, {
           harness: e.harness, model: e.model, effort: e.effort, task_type: e.task_type,
           backend: e.backend, target: e.target, cwd: e.cwd, worktree: e.worktree ?? null, started_at: e.at,
-          mode: e.mode ?? 'interactive', run_dir: e.run_dir ?? null,
+          mode: e.mode ?? 'interactive', run_dir: e.run_dir ?? null, media: e.media ?? null,
           session_id: e.session_id ?? cur.session_id ?? null, closed_at: null, state: 'open',
           keep: false, pending: null, prompted_at: null,
           muse_before: e.muse_before ?? [], // Muse sessions already running when it started: never its own

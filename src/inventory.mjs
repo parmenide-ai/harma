@@ -7,6 +7,7 @@ import { homedir } from 'node:os';
 import { which, run, readJson, now, parseJson } from './util.mjs';
 import { harnesses } from './catalog.mjs';
 import { meta } from './harness.mjs';
+import { mediaJobsOf } from './media.mjs';
 
 export const AGY_NEON = 'gemini-4-neon';
 
@@ -39,6 +40,8 @@ export async function inventory({ catalog, env = process.env, config = {}, versi
     const hasNeon = name === 'agy' && h.models?.[AGY_NEON];
     const agyIds = hasNeon ? await agyModelIds(path, env) : null;
     const models = machine ?? Object.keys(h.models ?? {}).map((id) => {
+      // A media model has no effort: it makes one image, video or audio per job.
+      if (mediaJobsOf(catalog.models?.[id]).length) return { model: id, efforts: [], default: null, source: `catalogo multimediale di harma (${catalog.media_generated_at ?? h.verified_on})` };
       const def = catalog.models?.[id]?.effort_default ?? null;
       // A CLI with no effort control runs at its own default: list only that.
       if (!h.effort_via) {
@@ -65,6 +68,8 @@ export async function inventory({ catalog, env = process.env, config = {}, versi
         effort_fixed: Boolean(mm.effort_fixed),
         default_effort: mm.default ?? null,
         in_catalog: Boolean(catalog.models?.[mm.model]),
+        // An agent's model, or the media jobs (images, video, …) a model does.
+        jobs: mediaJobsOf(catalog.models?.[mm.model]),
         source: mm.source,
       });
     }

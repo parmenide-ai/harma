@@ -27,6 +27,16 @@ If the task's file in `.harma/prompts/` is gone (for example after `git clean -X
 
 `dispatch --headless` exits with code 1 and says "NON PARTITO … uscito subito": the CLI refused the job within its first seconds, and the lines after it are what the CLI wrote on stderr. Fix what it names and dispatch again; harma has already closed the job's terminal, removed a worktree it made for the job, and recorded it without a session. The job's files stay in `.harma/runs/`.
 
+## A media job fails with a quota or billing error
+
+`gemini-api` says "Rate limit exceeded … limit: 0 requests per day on Free Tier": Nano Banana 3 and the other media models need a paid API key, and the project the key belongs to has no billing. A Gemini app subscription doesn't change that by itself. harma has already closed the job.
+
+- Link the key's project to a billing account at https://aistudio.google.com/spend, or create a key in a project that already has billing and store it with `gemini-api auth login`
+- With Google AI Pro or Ultra, claim the monthly Google Cloud credits in Google AI Studio and use that billing account; a project you already spend them on works too
+- A project that just got billing can take a few minutes to leave the free tier
+
+Then check with `gemini-api models get gemini-nano-banana-3` and dispatch again. [Set up the Gemini API CLI](agents-and-sessions.md#set-up-the-gemini-api-cli-for-nano-banana-3) covers the whole setup.
+
 ## A model is missing from harma models
 
 For Codex, harma reads the models from `~/.codex/models_cache.json`. Another Codex on the machine, such as the desktop app, can write that list with an older version, which OpenAI sends fewer models. When the list comes from another version than the installed `codex`, harma fetches it again with `codex debug models`, which makes no model call; offline, the model's source says the list may lack models. A model that isn't listed still works with `--model harness:model` when harma's catalog has it and the CLI accepts it.

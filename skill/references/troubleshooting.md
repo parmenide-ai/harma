@@ -17,6 +17,10 @@ The agent stayed idle even after harma sent the task twice ("COMPITO NON PARTITO
 
 "NON PARTITO … uscito subito": the CLI refused the job within its first seconds; the lines after it are its stderr. harma closed the job and recorded no session. Tell the user what the CLI said, fix what it names (a flag, a folder, a login) and dispatch again only with the user's yes.
 
+## A media job: "limit: 0 requests per day on Free Tier"
+
+The Gemini API key's project has no billing, so Nano Banana 3 (and the other Gemini media models) can't run. Tell the user, and don't retry until they say it's fixed: they link the project to billing at https://aistudio.google.com/spend, or create a key in a project that already has billing and store it with `gemini-api auth login` in their own terminal. With Google AI Pro or Ultra they can claim monthly Google Cloud credits in Google AI Studio for this. Never ask them to paste the key into the chat. `gemini-api models get gemini-nano-banana-3` checks the key without generating anything.
+
 ## Exit code 5: harma wait ran out of time
 
 The agents still work. Run `harma wait` again, or do other work and come back.

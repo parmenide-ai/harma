@@ -4,7 +4,7 @@ This guide shows how to accept the orchestrator's proposals or choose your own m
 
 ## Kinds of job
 
-harma sorts work into six jobs. The CLI uses the Italian names and accepts the English aliases:
+harma sorts work into twelve jobs: six for agents and six for media. The CLI uses the Italian names and accepts the English aliases:
 
 | Job | Aliases | What the proposal favours |
 |---|---|---|
@@ -14,6 +14,14 @@ harma sorts work into six jobs. The CLI uses the Italian names and accepts the E
 | `debugging` | `debug`, `problem-solving` | High intelligence; cost matters little |
 | `ricerca` | `research` | Good intelligence at a contained cost |
 | `estrazione` | `extraction`, `clerk` | The cheapest model above a minimum score |
+| `immagini` | `image`, `images` | The best text-to-image Elo |
+| `modifica-immagini` | `image-edit`, `image-editing` | The best image-editing Elo; needs `--input` |
+| `video` | | The best text-to-video Elo |
+| `voce` | `tts`, `speech`, `voice` | The best text-to-speech Elo |
+| `trascrizione` | `transcription`, `transcribe`, `stt` | The fewest transcription errors (word error rate); needs `--input` |
+| `musica` | `music` | The best Elo for songs with vocals |
+
+The media jobs list only models that make images, video or audio, and the agent jobs only agents' models. A media model has no effort level, so the screen skips that step.
 
 [How harma decides](how-harma-decides.md) explains the scoring behind each proposal.
 

@@ -30,6 +30,8 @@ export function modelOptions(invModels, rankRowsArr, credits = []) {
       harness: m.harness, model: m.model, provider: rows[0]?.provider ?? null,
       efforts, best, default_effort: m.default_effort ?? null, effort_fixed: Boolean(m.effort_fixed),
       credit: c?.status ?? 'sconosciuto', remaining: c?.remaining_pct ?? null,
+      // A media model: the jobs it does and its score for each.
+      ...(rows[0]?.media ? { jobs: Object.keys(rows[0].media), media: rows[0].media } : {}),
     });
   }
   return out.sort((a, b) => (b.best?.index ?? -1) - (a.best?.index ?? -1));
@@ -88,7 +90,8 @@ export function sameChoice(a, b) {
   return pa.length === pb.length && pa.every((p, i) => samePick(p, pb[i]));
 }
 
-export const describePick = (p) => `${p.harness}:${p.model} @ ${p.effort ?? 'default'}`;
+// A media model has no effort: just its name.
+export const describePick = (p) => `${p.harness}:${p.model}${p.effort ? ` @ ${p.effort}` : ''}`;
 
 /** A single pick, a choice with picks, a saved roster entry, "none" or nothing. */
 export function describe(p) {

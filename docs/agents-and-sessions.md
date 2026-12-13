@@ -78,6 +78,59 @@ A CLI that refuses the job exits within moments, for example `codex exec` in a f
 
 Nobody answers permission requests in print mode: each CLI applies its own non-interactive defaults, usually refusing actions that need approval. Antigravity can stay alive after printing its answer; the answer is already in `output.md`, and the job ends at its time limit or with `cleanup --force`.
 
+## Images, video and audio
+
+A media job makes one image, video, speech track, transcript or song and writes it to a file. harma runs it like a headless job, through a media CLI: the Gemini API CLI (`gemini-api`) or MiniMax's (`mmx`). Each generation is billed by the provider, so each one needs your yes like any dispatch.
+
+```sh
+harma dispatch --name hero --task-type immagini --prompt "a lighthouse at sunset, watercolor" --out assets/hero.png
+harma dispatch --name blue --task-type modifica-immagini --input assets/hero.png --prompt "make the sky stormy"
+harma dispatch --name intro --task-type voce --prompt-file script.md --out audio/
+harma dispatch --name notes --task-type trascrizione --input interview.mp3
+```
+
+- The task type picks the model from your choices or from the Artificial Analysis leaderboard; `--model gemini-api:gemini-nano-banana-3` names one, and an image model given `--input` edits
+- `--prompt` is the description (or the text to read, for `voce`); `trascrizione` takes only `--input`
+- `--out` is a file with its extension, or a folder ending with `/`. Without it, the result goes to `.harma/runs/<job>/out/`, which git ignores: copy it where it belongs
+- `--wait` waits for the file and prints its path; otherwise `harma read <job>` lists the files once it ends
+- A request the provider refuses (no billing on the API key, a quota) fails the dispatch at once with the provider's message, as for any headless job
+
+| CLI | Jobs | Models |
+|---|---|---|
+| `gemini-api` (paid API key) | `immagini`, `modifica-immagini`, `video`, `voce`, `trascrizione`, `musica` | Nano Banana 3, Gemini Omni Flash 1.2, Gemini 3.8 Flash TTS, Gemini 3.5 Transcribe, Lyria 3.5 |
+| `mmx` (MiniMax) | `immagini`, `video`, `voce`, `musica` | image-01, Hailuo 2.3 (`--input` is the first frame), Speech 2.8 HD, Music 2.6 (lyrics written from the description) |
+
+### Set up the Gemini API CLI for Nano Banana 3
+
+Nano Banana 3 and the other Gemini media models run through the Gemini API, which is billed apart from the Gemini app. A Google AI Pro or Ultra subscription lets you use Nano Banana 3 in the Gemini app, but not from the command line. To use it with harma:
+
+1. Install the Gemini API CLI. Its official script checks the download's checksum and installs `gemini-api` into `/usr/local/bin` or `~/.local/bin`; with Go you can build it instead:
+
+   ```sh
+   curl -fsSL https://raw.githubusercontent.com/google-gemini/gemini-api-cli/main/scripts/install.sh | bash
+   # or
+   go install github.com/google-gemini/gemini-api-cli/cmd/gemini-api@latest
+   ```
+
+2. Turn on billing for the Google Cloud project your API key belongs to, at [aistudio.google.com/spend](https://aistudio.google.com/spend). The free tier allows no Nano Banana 3 requests at all. Google AI Pro and Ultra subscribers can claim monthly Google Cloud credits in Google AI Studio, through a Google Developer Program profile and a Cloud billing account, and spend them on the API; Google asks for a small prepaid balance first. The credits belong to the billing account, so a project you already use them for works too. See [Google AI plans](https://aistudio.google.com/docs/google-ai-plans).
+3. Create an API key in that project, in Google AI Studio under API keys, and store it with the CLI. `gemini-api auth login` keeps it in the macOS keychain; `GEMINI_API_KEY` works too. Don't paste the key into an agent's chat.
+
+   ```sh
+   gemini-api auth login
+   ```
+
+4. Check the setup without generating anything, then try a dispatch:
+
+   ```sh
+   harma doctor                                   # lists gemini-api under the media CLIs
+   gemini-api models get gemini-nano-banana-3     # answers when the key works
+   harma dispatch --name test --task-type immagini --prompt "a lighthouse at sunset, watercolor" --wait
+   ```
+
+If the dispatch fails with "limit: 0 requests per day on Free Tier", the key's project still has no billing: see [troubleshooting](troubleshooting.md#a-media-job-fails-with-a-quota-or-billing-error). Each image is billed at Google's API price for the model; check it on Google's pricing page before generating many.
+
+MiniMax's `mmx` uses your MiniMax account (`mmx auth login`); `mmx quota show` lists what your plan includes.
+
 ## Folder trust
 
 The first time Claude Code, Codex, Antigravity or Muse opens a folder, it asks whether you trust it, and waits. Each CLI keeps that answer differently, which matters for worktrees:
@@ -227,7 +280,7 @@ harma keeps its state in `.harma/` at the project root:
 |---|---|
 | `.harma/config.json` | Orchestrator, backend, herdr layout and workspaces (also per machine), trust policy, dispatch policy, budgets, thresholds, routing overrides and your model choices (`roster`) |
 | `.harma/agents.jsonl` | Append-only events: `orchestrator`, `started`, `session`, `prompted`, `pending`, `undelivered`, `blocked`, `answered`, `answer_policy`, `trusted`, `trust_skipped`, `trust_policy`, `keep`, `closed`, `resumed`, `roster` |
-| `.harma/runs/` | One folder per headless job: `prompt.md`, `job.json`, `output.md`, `stderr.log`, `result.json`; git ignores this folder |
+| `.harma/runs/` | One folder per headless or media job: `prompt.md`, `job.json`, `output.md`, `stderr.log`, `result.json`, and `out/` with a media job's files; git ignores this folder |
 | `.harma/prompts/` | Tasks kept aside because they didn't reach their agent; git ignores this folder |
 | `.harma/cache/` | Last inventory, credits, ranking and selection status, each with its fetch time; git ignores this folder |
 

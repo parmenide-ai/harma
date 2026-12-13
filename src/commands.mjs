@@ -10,6 +10,7 @@ import { AGY_NEON, agyModelIds, inventory } from './inventory.mjs';
 import { collectCredits } from './credits.mjs';
 import { rankRows, refreshFromAA } from './rank.mjs';
 import { route, taskProfile, TASK_PROFILES } from './route.mjs';
+import { MEDIA_JOBS, mediaJobFor, mediaInputs, mediaSpec, mediaJobsOf } from './media.mjs';
 import { selectBackend, HerdrBackend, HcBackend, projectId, checkAgentName, isCliCommand, LAYOUTS } from './backends.mjs';
 import { trustableFolder, trustPolicy, TRUST_LEVELS, readTrustDialog } from './trust.mjs';
 import { answerPolicy, answerGate, ANSWER_LEVELS, ANSWER_KINDS } from './answers.mjs';
@@ -231,8 +232,8 @@ export async function cmdModels(flags, opts = {}) {
     table(inv.clis, ['harness', 'state', 'version', 'billing', 'effort_via']),
     '',
     'Modelli utilizzabili',
-    table(inv.models.map((m) => ({ ...m, efforts: m.efforts.join(','), in_catalog: m.in_catalog ? 'sì' : 'no' })),
-      ['harness', 'model', 'efforts', 'default_effort', 'in_catalog', 'source']),
+    table(inv.models.map((m) => ({ ...m, efforts: m.efforts.join(','), in_catalog: m.in_catalog ? 'sì' : 'no', lavori: m.jobs?.length ? m.jobs.join(',') : 'agente' })),
+      ['harness', 'model', 'lavori', 'efforts', 'default_effort', 'in_catalog', 'source']),
   ].join('\n'));
   return inv;
 }
@@ -287,7 +288,11 @@ export async function cmdRank(flags, opts = {}) {
   }
   const cfg = loadConfig(c.root);
   const inv = await currentInventory(c, cfg);
-  const rows = rankRows(c.catalog, inv.models);
+  const all = rankRows(c.catalog, inv.models);
+  const media = flags['task-type'] ? taskProfile(flags['task-type'], cfg) : null;
+  if (flags['task-type'] && !media) throw new HarmaError(`Tipo di lavoro sconosciuto: ${flags['task-type']}`, { hint: `Tipi: ${Object.keys(TASK_PROFILES).join(', ')}` });
+  if (media?.media) return mediaRank(c, flags, { type: media.type, rows: all, refresh });
+  const rows = all.filter((r) => !r.media);
   const top = Number(flags.top ?? rows.length);
   const data = { catalog: { origin: c.catalog.origin, generated_at: c.catalog.generated_at, attribution: c.catalog.attribution }, refresh, rows: rows.slice(0, top) };
   if (hasProject(c.root)) writeCache(c.root, 'rank', { fetched_at: now(), ...data });
@@ -298,6 +303,20 @@ export async function cmdRank(flags, opts = {}) {
       harness: r.harness, model: r.model, effort: r.effort,
       indice: r.index ?? 'sconosciuto', 'costo/task': r.cost_per_task === null ? '—' : `$${r.cost_per_task}`, 'data AA': r.aa_date,
     }))),
+    `Immagini, video, voce, trascrizione e musica: harma rank --task-type <${Object.keys(MEDIA_JOBS).join('|')}>`,
+  ].join('\n'));
+  return data;
+}
+
+/** The models that do a media job, by Artificial Analysis's media score. */
+function mediaRank(c, flags, { type, rows, refresh }) {
+  const ranked = rows.filter((r) => r.media?.[type])
+    .map((r) => ({ harness: r.harness, model: r.model, provider: r.provider, score: r.media[type].score, text: r.media[type].text, aa_date: r.aa_date }))
+    .sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
+  const data = { type, metric: MEDIA_JOBS[type].metric, aa_leaderboard: MEDIA_JOBS[type].aa, refresh, rows: ranked.slice(0, Number(flags.top ?? ranked.length)) };
+  emit(c, flags, data, () => [
+    `${MEDIA_JOBS[type].label} — classifica Artificial Analysis ${MEDIA_JOBS[type].aa} (${MEDIA_JOBS[type].metric === 'wer' ? 'errori per parola: meno è meglio' : 'Elo dai confronti alla cieca: più è meglio'})`,
+    ranked.length ? table(data.rows.map((r) => ({ harness: r.harness, model: r.model, punteggio: r.text, 'data AA': r.aa_date }))) : `Nessuna CLI installata fa ${type}.`,
   ].join('\n'));
   return data;
 }
@@ -324,7 +343,7 @@ export async function cmdRoute(flags, opts = {}) {
       : res.user_choice.none ? 'L\'utente ha scelto: nessun modello per questo lavoro.'
         : `Scelta dell'utente (harma select): ${describe(res.user_choice)}\n  ora dispatch --task-type ${res.profile.type} userebbe: ${res.user_pick ? `${describePick(res.user_pick)} (n.${res.user_pick.position})${res.user_pick.notes.length ? ` — ${res.user_pick.notes.join('; ')}` : ''}` : 'nessuno: tutti i modelli scelti sono senza crediti o non installati'}`,
     table(res.candidates.map((r, i) => ({ '#': i + 1, modello: `${r.harness}:${r.model}`, effort: r.effort, punteggio: r.score, motivi: r.why }))),
-    res.candidates.length ? `\nPer avviarlo: harma dispatch --name <nome> --task-type ${res.profile.type} --model ${res.candidates[0].harness}:${res.candidates[0].model} --effort ${res.candidates[0].effort} --prompt "<compito>"` : '\nNessun candidato: abbassa min_index in .harma/config.json routing o controlla crediti e CLI.',
+    res.candidates.length ? `\nPer avviarlo: harma dispatch --name <nome> --task-type ${res.profile.type} --model ${res.candidates[0].harness}:${res.candidates[0].model}${res.candidates[0].effort ? ` --effort ${res.candidates[0].effort}` : ''} --prompt "<compito>"` : `\nNessun candidato: ${res.profile.media ? 'nessuna CLI installata con un punteggio per questo lavoro' : 'abbassa min_index in .harma/config.json routing'}; controlla crediti e CLI.`,
   ].join('\n'));
   return res;
 }
@@ -372,11 +391,15 @@ export async function cmdDispatch(flags, opts = {}) {
   const prompt = flags['prompt-file'] ? readFileSync(flags['prompt-file'], 'utf8') : flags.prompt ?? null;
   const machine = flags.machine ?? null;
   const backendChoice = flags.backend ?? (cfg.backend && cfg.backend !== 'auto' ? cfg.backend : null);
+  // An image, a video, speech, a transcript or music: always one job, one result file.
+  const mediaJob = mediaJobFor({ taskType: flags['task-type'] ? taskProfile(flags['task-type'], cfg)?.type : null, model: c.catalog.models?.[pick.model], inputs: flags.input ? [flags.input] : [] });
+  if (!mediaJob && (flags.input || flags.out)) throw new HarmaError('--input e --out valgono per immagini, video, voce, trascrizione e musica');
   // herdr drives only the CLIs it recognizes: any other one runs headless there.
-  const autoHeadless = !flags.headless && !herdrKind(pick.harness) && Boolean(headlessOf(pick.harness)) && backendChoice !== 'hc';
-  const headless = Boolean(flags.headless) || autoHeadless;
-  if (headless && !headlessOf(pick.harness)) throw new HarmaError(`${pick.harness} non ha una modalità non interattiva nota a harma`);
-  if (headless && !prompt) throw new HarmaError('Un lavoro non interattivo parte con il suo compito: passa --prompt o --prompt-file');
+  const autoHeadless = !mediaJob && !flags.headless && !herdrKind(pick.harness) && Boolean(headlessOf(pick.harness)) && backendChoice !== 'hc';
+  const headless = Boolean(flags.headless) || autoHeadless || Boolean(mediaJob);
+  if (headless && !mediaJob && !headlessOf(pick.harness)) throw new HarmaError(`${pick.harness} non ha una modalità non interattiva nota a harma`);
+  const needsPrompt = mediaJob ? MEDIA_JOBS[mediaJob].prompt !== 'none' : headless;
+  if (needsPrompt && !prompt) throw new HarmaError(mediaJob ? `${mediaJob} parte da una descrizione: passa --prompt o --prompt-file` : 'Un lavoro non interattivo parte con il suo compito: passa --prompt o --prompt-file');
   if (machine) {
     if (backendChoice === 'hc') throw new HarmaError('--machine funziona con il backend herdr');
     if (headless) throw new HarmaError(`--machine non supporta i lavori non interattivi: ${autoHeadless ? `herdr non riconosce ${pick.harness} come agente` : 'togli --headless'}`);
@@ -389,7 +412,14 @@ export async function cmdDispatch(flags, opts = {}) {
     throw new HarmaError(`${spec.argv[0]} non è installato su questa macchina`, { hint: 'Vedi harma models per le CLI disponibili' });
   }
   if (flags['read-only'] && !headless) throw new HarmaError('--read-only vale per i lavori non interattivi', { hint: `harma dispatch --name ${flags.name} … --headless --read-only` });
-  const hs = headless ? headlessSpec(pick.harness, spec, { readOnly: Boolean(flags['read-only']) }) : null;
+  if (flags['read-only'] && mediaJob) throw new HarmaError(`--read-only non vale per ${mediaJob}: il lavoro scrive solo il suo risultato`);
+  const inputs = mediaJob ? mediaInputs(flags.input, cwd) : [];
+  const outPath = flags.out ? resolve(cwd, flags.out) + (/[\\/]$/.test(flags.out) ? '/' : '') : null;
+  // Until the job's folder exists, the plan names it.
+  const mediaFor = (defaultDir) => mediaSpec({ harness: pick.harness, binary: spec.argv[0], modelName: spec.modelId, job: mediaJob, inputs, outPath, defaultDir });
+  const ms = mediaJob ? mediaFor(`.harma/runs/${flags.name}-<ora>/out`) : null;
+  const hs = ms ? { argv: ms.argv, prompt: ms.prompt, sessionPattern: null, readOnly: null }
+    : headless ? headlessSpec(pick.harness, spec, { readOnly: Boolean(flags['read-only']) }) : null;
   const notes = [...spec.notes];
   if (autoHeadless) notes.push(`herdr non riconosce ${pick.harness} come agente: lavoro non interattivo, un compito e una risposta`);
   if (machine) notes.push(`CLI e modelli non verificati su ${machine}: harma conosce solo quelli di questa macchina`);
@@ -398,6 +428,7 @@ export async function cmdDispatch(flags, opts = {}) {
     harness: pick.harness, model: pick.model, effort: pick.effort, why: pick.why,
     cwd, argv: hs ? hs.argv : spec.argv, env: spec.env, notes,
     mode: headless ? 'headless' : 'interactive', machine, read_only: Boolean(hs?.readOnly),
+    media: mediaJob ? { job: mediaJob, inputs, outputs: ms.outputs } : null,
     prompt_chars: prompt?.length ?? 0, policy: cfg.dispatch_policy,
     layout: flags.worktree ? 'worktree' : (flags.layout ?? cfg.herdr?.layout ?? 'auto'),
     worktree: flags.worktree ? { branch: flags.branch ?? `harma/${flags.name}`, ...(flags.base ? { base: flags.base } : {}) } : null,
@@ -420,9 +451,10 @@ export async function cmdDispatch(flags, opts = {}) {
     emit(c, flags, { needs_confirmation: true, reason: gate.reason, plan }, () => [
       'CONFERMA RICHIESTA — nessun agente è stato avviato.',
       `Motivo: ${gate.reason}`,
-      `Agente ${plan.agent}: ${plan.harness}:${plan.model} @ ${plan.effort ?? 'default'} (${plan.why})`,
+      `Agente ${plan.agent}: ${plan.harness}:${plan.model}${mediaJob ? '' : ` @ ${plan.effort ?? 'default'}`} (${plan.why})`,
       `Comando: ${plan.argv.join(' ')}${hs ? ` ${promptHint(hs.prompt)}` : ''}${Object.keys(plan.env).length ? `  env ${JSON.stringify(plan.env)}` : ''}`,
-      `Modo: ${headless ? 'non interattivo (un compito, una risposta; nessuno risponde alle richieste di permesso)' : 'interattivo'}${hs?.readOnly ? ` · sola lettura (${hs.readOnly})` : ''}${machine ? ` · macchina: ${machine}` : ''}`,
+      `Modo: ${mediaJob ? `${mediaJob} (una richiesta, un file; ogni generazione si paga)` : headless ? 'non interattivo (un compito, una risposta; nessuno risponde alle richieste di permesso)' : 'interattivo'}${hs?.readOnly ? ` · sola lettura (${hs.readOnly})` : ''}${machine ? ` · macchina: ${machine}` : ''}`,
+      ...(mediaJob ? [`Risultato in: ${ms.outputs.file ?? `${ms.outputs.dir}/`}${inputs.length ? ` · da: ${inputs.join(', ')}` : ''}`] : []),
       `Dove: ${plan.worktree ? `worktree su branch ${plan.worktree.branch}${plan.worktree.base ? ` da ${plan.worktree.base}` : ''}` : `layout ${plan.layout}`} · fiducia nella cartella: ${trustBy}`,
       ...plan.notes.map((n) => `Nota: ${n}`),
       'Se l\'utente approva, ripeti lo stesso comando con --yes.',
@@ -452,13 +484,17 @@ export async function cmdDispatch(flags, opts = {}) {
     mkdirSync(runDir, { recursive: true });
     ensureGitignore(c.root);
     const promptFile = join(runDir, 'prompt.md');
-    writeFileSync(promptFile, prompt);
+    writeFileSync(promptFile, prompt ?? '');
+    // A media job writes its result in the run's out/ folder, unless --out names a place.
+    const run = mediaJob ? mediaFor(join(runDir, 'out')) : hs;
+    if (mediaJob) plan.media.outputs = run.outputs;
     const job = {
-      name: flags.name, harness: pick.harness, model: pick.model, argv: hs.argv, env: spec.env,
-      prompt: hs.prompt, prompt_file: promptFile, run_dir: runDir, cwd: null,
+      name: flags.name, harness: pick.harness, model: pick.model, argv: run.argv, env: spec.env,
+      prompt: run.prompt, prompt_file: promptFile, run_dir: runDir, cwd: null,
       report: backend.name === 'herdr', keep_alive: backend.name === 'herdr',
       session_id: spec.sessionId, resume_argv: resumeArgv(pick.harness, spec.sessionId),
       session_pattern: hs.sessionPattern?.source ?? null, timeout_sec: Number(flags['max-time'] ?? HEADLESS_MAX_SEC),
+      ...(mediaJob ? { media: mediaJob, outputs: run.outputs } : {}),
     };
     const jobFile = join(runDir, 'job.json');
     writeFileSync(jobFile, JSON.stringify(job, null, 2) + '\n');
@@ -481,7 +517,7 @@ export async function cmdDispatch(flags, opts = {}) {
     type: 'started', agent: flags.name, harness: pick.harness, model: pick.model, effort: pick.effort,
     task_type: flags['task-type'] ?? null, backend: backend.name, target: targetOf(started), mode: plan.mode, run_dir: runDir,
     cwd: agentCwd, worktree: started.worktree ?? null, session_id: spec.sessionId, why: pick.why, confirmed_by: gate.by, started_ms: startedMs,
-    ...(museBefore.length ? { muse_before: museBefore } : {}), ...(plan.read_only ? { read_only: true } : {}),
+    ...(museBefore.length ? { muse_before: museBefore } : {}), ...(plan.read_only ? { read_only: true } : {}), ...(mediaJob ? { media: mediaJob } : {}),
   });
   if (flags.keep) appendEvent(c.root, { type: 'keep', agent: flags.name, on: true, by: 'dispatch --keep' });
   if (headless) return headlessStarted(c, flags, { plan, started, pick, backend, runDir, sid: spec.sessionId, prompt, pollMs: opts.pollMs, earlyExitMs: opts.earlyExitMs });
@@ -649,11 +685,17 @@ function rememberWorkspace(c, cfg, started) {
   saveConfig(c.root, cfg);
 }
 
-const promptHint = (p) => (p.via === 'stdin' ? '< prompt.md' : p.via === 'file' ? `${p.flag} prompt.md` : `${p.flag} "<compito>"`);
+const promptHint = (p) => (p.via === 'stdin' ? '< prompt.md' : p.via === 'file' ? `${p.flag} prompt.md` : p.via === 'arg' ? '"<compito>"' : p.via === 'none' ? '' : `${p.flag} "<compito>"`);
 
 /** A headless job's result.json, once the runner has finished. */
 function runResult(a) {
   return a.run_dir ? readJson(join(a.run_dir, 'result.json')) : null;
+}
+
+/** The files a media job wrote, as the runner found them. */
+function filesText(r) {
+  if (!r?.files) return 'file non registrati';
+  return r.files.length ? `file: ${r.files.join(', ')}` : 'nessun file scritto';
 }
 
 function resultLabel(r) {
@@ -694,17 +736,20 @@ async function headlessStarted(c, flags, { plan, started, pick, backend, runDir,
   if (failedRun(result)) return headlessFailed(c, flags, { started, pick, backend, runDir, result, sid });
   // --timeout limits the whole wait, the first seconds' watch included.
   if (flags.wait && !result) result = await resultWithin(Number(flags.timeout ?? 600) * 1000 - (Date.now() - t0), pollMs);
-  appendEvent(c.root, { type: 'prompted', agent: flags.name, chars: prompt.length });
+  const chars = (prompt ?? '').length;
+  appendEvent(c.root, { type: 'prompted', agent: flags.name, chars });
   if (result?.session_id && result.session_id !== sid) appendEvent(c.root, { type: 'session', agent: flags.name, session_id: result.session_id, source: 'harma _run' });
   const output = join(runDir, 'output.md');
   let answer = null;
   if (result) try { answer = readFileSync(output, 'utf8'); } catch { answer = ''; }
-  const data = { started: true, plan, target: started, mode: 'headless', session_id: result?.session_id ?? sid ?? null, output, result, answer, exitCode: 0 };
+  const media = plan.media;
+  const data = { started: true, plan, target: started, mode: 'headless', session_id: result?.session_id ?? sid ?? null, output, result, answer, ...(media ? { files: result?.files ?? null } : {}), exitCode: 0 };
   emit(c, flags, data, () => [
-    `Avviato ${flags.name} (non interattivo): ${pick.harness}:${pick.model} @ ${pick.effort ?? 'default'} su ${backend.name} (${where(started)})`,
+    `Avviato ${flags.name} (${media ? media.job : 'non interattivo'}): ${pick.harness}:${pick.model}${media ? '' : ` @ ${pick.effort ?? 'default'}`} su ${backend.name} (${where(started)})`,
     ...worktreeLines(started),
-    `Compito inviato (${prompt.length} caratteri). Risposta in ${output}`,
-    ...(flags.wait ? [result ? `Esito: ${resultLabel(result)}` : `Ancora in corso dopo ${flags.timeout ?? 600} s: leggi più tardi con harma read ${flags.name}`] : [`Leggi la risposta con: harma read ${flags.name}`]),
+    media ? `Richiesta inviata${chars ? ` (${chars} caratteri)` : ''}. Risultato in ${media.outputs.file ?? `${media.outputs.dir}/`}`
+      : `Compito inviato (${chars} caratteri). Risposta in ${output}`,
+    ...(flags.wait ? [result ? `Esito: ${resultLabel(result)}${media ? ` · ${filesText(result)}` : ''}` : `Ancora in corso dopo ${flags.timeout ?? 600} s: leggi più tardi con harma read ${flags.name}`] : [`${media ? 'Quando ha finito, i file con' : 'Leggi la risposta con'}: harma read ${flags.name}`]),
     ...plan.notes.map((n) => `Nota: ${n}`),
     ...(answer !== null ? ['', answer.trimEnd()] : []),
   ].join('\n'));
@@ -1172,6 +1217,14 @@ function readHeadless(c, flags, agent) {
   let text = '';
   try { text = readFileSync(join(agent.run_dir, 'output.md'), 'utf8'); } catch { /* not written yet */ }
   if (flags.lines) text = text.split('\n').slice(-Number(flags.lines)).join('\n');
+  const job = readJson(join(agent.run_dir, 'job.json'));
+  if (job?.media) {
+    // A media job's answer is its files; what the CLI printed follows.
+    const head = result ? `(${agent.name}, ${job.media}: ${resultLabel(result)} · ${filesText(result)})` : `(${agent.name}, ${job.media}: in corso; risultato in ${job.outputs?.file ?? `${job.outputs?.dir}/`})`;
+    if (flags.json) c.out(JSON.stringify({ agent: agent.name, media: job.media, result, files: result?.files ?? null, outputs: job.outputs, output: text }, null, 2));
+    else c.out(`${head}\n${text}`);
+    return text;
+  }
   const head = result ? `(${agent.name}: ${resultLabel(result)})` : `(${agent.name}: in corso, risposta parziale)`;
   c.out(`${head}\n${text}`);
   return text;
@@ -1220,7 +1273,7 @@ export async function cmdStatus(flags, opts = {}) {
       modello: `${a.harness}:${a.model}`,
       effort: a.effort,
       lavoro: a.task_type,
-      modo: a.mode === 'headless' ? 'non interattivo' : 'interattivo',
+      modo: a.media ?? (a.mode === 'headless' ? 'non interattivo' : 'interattivo'),
       registro: a.state === 'open' ? 'aperto' : a.closed_by === 'fuori da harma' ? 'chiuso fuori da harma' : 'chiuso',
       stato: a.state === 'closed' ? '—' : statusOf(a, live),
       compito: a.state === 'closed' ? '—' : a.pending ? 'NON consegnato' : a.prompted_at ? `consegnato ${ago(a.prompted_at)} fa` : 'nessuno',
@@ -1390,7 +1443,7 @@ export async function cmdCleanup(flags, opts = {}) {
     }
     if (closed.ok) appendEvent(c.root, { type: 'closed', agent: a.name, session_id: sid, last_status: status });
     const kept = (closed.ok && a.worktree ? ` · worktree lasciato in ${a.worktree.path} (branch ${a.worktree.branch}): integra il lavoro, poi git worktree remove` : '')
-      + (closed.ok && a.run_dir ? ` · risposta in ${join(a.run_dir, 'output.md')}` : '');
+      + (closed.ok && a.run_dir ? (a.media ? ` · ${filesText(runResult(a))}` : ` · risposta in ${join(a.run_dir, 'output.md')}`) : '');
     report.push({ agente: a.name, azione: closed.ok ? 'chiuso' : 'errore', motivo: closed.detail + kept, sessione: sid });
   }
   // --workspace: close harma's own herdr workspaces (here and on each machine) once no harma agent is open there.

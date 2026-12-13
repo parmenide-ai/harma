@@ -1,0 +1,108 @@
+{
+  "schema_version": 1,
+  "generated_at": "2026-12-13",
+  "source": "harma: gemini-api 0.7.0 and mmx 1.0.16 --help and --dry-run; Artificial Analysis media arenas (free API, 2026-12-13)",
+  "attribution": "Elo and WER: Artificial Analysis (https://artificialanalysis.ai/)",
+  "models": {
+    "gemini-nano-banana-3": {
+      "provider": "google",
+      "display_name": "Nano Banana 3",
+      "media": {
+        "immagini": { "aa_slug": "nano-banana-3", "elo": 1212, "ci_95": 14 },
+        "modifica-immagini": { "aa_slug": "nano-banana-3", "elo": 1189, "ci_95": 14 }
+      },
+      "media_date": "2026-12-13"
+    },
+    "gemini-omni-1.2-flash": {
+      "provider": "google",
+      "display_name": "Gemini Omni Flash 1.2",
+      "media": {
+        "video": { "aa_slug": "gemini-omni-flash-1-2", "elo": 1112, "ci_95": 14 }
+      },
+      "media_date": "2026-12-13"
+    },
+    "gemini-3.8-flash-tts": {
+      "provider": "google",
+      "display_name": "Gemini 3.8 Flash TTS",
+      "media": {
+        "voce": { "aa_slug": "gemini-3-8-flash-tts", "elo": 1286, "ci_95": 12 }
+      },
+      "media_date": "2026-12-13"
+    },
+    "gemini-3.5-transcribe": {
+      "provider": "google",
+      "display_name": "Gemini 3.5 Transcribe",
+      "media": {
+        "trascrizione": { "aa_name": "Gemini 3.5 Transcribe", "wer": 0.026 }
+      },
+      "media_date": "2026-12-13"
+    },
+    "lyria-3.5": {
+      "provider": "google",
+      "display_name": "Lyria 3.5",
+      "media": {
+        "musica": { "aa_name": "Lyria 3.5", "elo": 1056, "ci_95": 15 }
+      },
+      "media_date": "2026-12-13"
+    },
+    "minimax-image-01": {
+      "provider": "minimax",
+      "display_name": "MiniMax image-01",
+      "media": {
+        "immagini": { "aa_slug": null, "elo": null }
+      },
+      "media_date": "2026-12-13"
+    },
+    "minimax-hailuo-2.3": {
+      "provider": "minimax",
+      "display_name": "MiniMax Hailuo 2.3",
+      "media": {
+        "video": { "aa_slug": null, "elo": null }
+      },
+      "media_date": "2026-12-13"
+    },
+    "minimax-speech-2.8-hd": {
+      "provider": "minimax",
+      "display_name": "MiniMax Speech 2.8 HD",
+      "media": {
+        "voce": { "aa_slug": "speech-2-8-hd", "elo": 1171, "ci_95": 10 }
+      },
+      "media_date": "2026-12-13"
+    },
+    "minimax-music-2.6": {
+      "provider": "minimax",
+      "display_name": "MiniMax Music 2.6",
+      "media": {
+        "musica": { "aa_name": "MiniMax Music 2.6", "elo": 992, "ci_95": 15 }
+      },
+      "media_date": "2026-12-13"
+    }
+  },
+  "harnesses": {
+    "gemini-api-cli": {
+      "binary": "gemini-api",
+      "model_flag": "--model",
+      "effort_via": null,
+      "effort_values": null,
+      "billing": "api",
+      "notes": "Gemini API CLI (beta): a paid API key; images, video, speech, transcription and music",
+      "source": "gemini-api --help 0.7.0",
+      "verified_on": "2026-12-13",
+      "models": {
+        "gemini-nano-banana-3": { "name": "gemini-nano-banana-3", "names": null, "effort_values": null },
+        "gemini-omni-1.2-flash": { "name": "gemini-omni-1.2-flash", "names": null, "effort_values": null },
+        "gemini-3.8-flash-tts": { "name": "gemini-3.8-flash-tts", "names": null, "effort_values": null },
+        "gemini-3.5-transcribe": { "name": "gemini-3.5-transcribe", "names": null, "effort_values": null },
+        "lyria-3.5": { "name": "lyria-3.5", "names": null, "effort_values": null }
+      }
+    },
+    "mmx-cli": {
+      "models": {
+        "minimax-image-01": { "name": "image-01", "names": null, "effort_values": null },
+        "minimax-hailuo-2.3": { "name": "MiniMax-Hailuo-2.3", "names": null, "effort_values": null },
+        "minimax-speech-2.8-hd": { "name": "speech-2.8-hd", "names": null, "effort_values": null },
+        "minimax-music-2.6": { "name": "music-2.6", "names": null, "effort_values": null }
+      }
+    }
+  }
+}

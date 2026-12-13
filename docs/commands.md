@@ -28,9 +28,9 @@ Model targets are written `harness:model`, where the harness is the CLI that run
 
 | Command | Description |
 |---|---|
-| `models` | Agent CLIs on `PATH`, their models and effort levels, with the source of each row |
+| `models` | Agent and media CLIs on `PATH`, their models and effort levels, with the source of each row; the `lavori` column says `agente` or the media jobs a model does |
 | `credits` | Remaining share per provider and its state: `ampio`, `ok`, `scarso`, `esaurito` or `sconosciuto` |
-| `rank [--refresh] [--top count]` | AA Intelligence Index and cost per task for each model and effort; `--refresh` updates the scores from the AA API |
+| `rank [--refresh] [--top count] [--task-type media_job]` | AA Intelligence Index and cost per task for each agent model and effort; with a media job (`immagini`, `video`, …), that job's AA leaderboard. `--refresh` updates the scores from the AA API |
 | `route job [--author harness:model] [--top count]` | Best candidates for a job, your saved choice, and which of your models `dispatch` would use now |
 
 `--author` on `route review` excludes the vendor of the model that wrote the code.
@@ -68,6 +68,7 @@ These commands start or instruct an agent, so under the `confirm` policy they ne
 - `--worktree [--branch name] [--base ref]`: gives the agent its own git worktree on `harma/agent_name`, or the branch you name (herdr only); `--base` starts it from that branch or commit, such as a pull request's `origin/feature-x`. harma answers the folder-trust dialog there only when that commit is already in a branch of the project; see [folder trust](agents-and-sessions.md#folder-trust)
 - `--headless [--max-time seconds] [--read-only]`: runs the task once in the CLI's print mode and keeps the answer in `.harma/runs/`; needs `--prompt` or `--prompt-file`. `--read-only` uses the CLI's read-only mode (Codex and Claude Code only). A job whose CLI exits with an error within 3 seconds fails the dispatch with code 1 and its stderr; see [headless jobs](agents-and-sessions.md#headless-jobs)
 - `--machine name --cwd folder`: runs the agent on another machine's herdr server, in that folder; see [another machine](agents-and-sessions.md#another-machine)
+- `--input file[,file]` and `--out path`: for a media job (`--task-type immagini`, `modifica-immagini`, `video`, `voce`, `trascrizione`, `musica`, or a media model): the files it starts from, and where its result goes, a file with its extension or a folder ending with `/`. Without `--out`, the result goes to `.harma/runs/<job>/out/`; see [images, video and audio](agents-and-sessions.md#images-video-and-audio)
 - `--keep`: `cleanup` leaves the agent open until you name it; see `keep` below
 
 `dispatch` and `send` check that the agent took the task and send it once more when it didn't. A CLI command such as `/clear` is sent once without the check, and for an agent herdr shows as `unknown` the screen decides and the output says the delivery isn't verified. A task that still doesn't arrive, or that a dialog stopped, is kept aside and the command exits with code 4; see [the task reaches the agent](agents-and-sessions.md#the-task-reaches-the-agent).

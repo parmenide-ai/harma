@@ -8,11 +8,25 @@ import { dirname, join } from 'node:path';
 import { homedir } from 'node:os';
 import { aaIndex, aaCost, aaCachePath } from './catalog.mjs';
 import { EFFORT_ORDER, HarmaError } from './util.mjs';
+import { mediaJobsOf, mediaScore, refreshMedia } from './media.mjs';
 
+/**
+ * One row per installed model and effort, with its AA index and cost per task.
+ * A media model has one row, with `media`: its score for each job it does.
+ */
 export function rankRows(catalog, inventoryModels) {
   const rows = [];
   for (const m of inventoryModels) {
     const model = catalog.models?.[m.model];
+    const jobs = mediaJobsOf(model);
+    if (jobs.length) {
+      rows.push({
+        harness: m.harness, model: m.model, effort: null, index: null, cost_per_task: null,
+        provider: model.provider ?? null, aa_date: model.media_date ?? null, index_version: null,
+        media: Object.fromEntries(jobs.map((j) => [j, mediaScore(model, j)])),
+      });
+      continue;
+    }
     const efforts = m.efforts?.length ? m.efforts : [null];
     for (const effort of efforts) {
       rows.push({
@@ -120,7 +134,10 @@ export async function refreshFromAA(catalog, { env = process.env, fetchImpl = fe
       date: today,
     };
   }
-  const snapshot = { catalog_fingerprint: catalog.catalog_fingerprint, generated_at: today, benchmarks };
+  // Media models: their own leaderboards (Elo, or word error rate).
+  const media = await refreshMedia(catalog, { key, fetchImpl });
+  changes.push(...media.changes);
+  const snapshot = { catalog_fingerprint: catalog.catalog_fingerprint, generated_at: today, benchmarks, media: media.media };
   const dest = aaCachePath(env);
   const tmp = `${dest}.${randomUUID()}.tmp`;
   mkdirSync(dirname(dest), { recursive: true });

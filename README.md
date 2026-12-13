@@ -12,7 +12,7 @@ From one conversation with your orchestrator, harma covers eight steps:
 2. **Inventory**: lists the agent command line interfaces (CLIs) on your machine, their models and their effort levels
 3. **Credits**: reads how much each provider has left from [CodexBar](https://github.com/steipete/CodexBar), or from a budget you declare
 4. **Intelligence**: ranks every model and effort pair by the [Artificial Analysis](https://artificialanalysis.ai/models) (AA) Intelligence Index and cost per task
-5. **Routing**: proposes models for each kind of job; you accept them or pick your own, with several models per job in order of preference
+5. **Routing**: proposes models for each kind of job, from planning and review to images, video, speech, transcription and music; you accept them or pick your own, with several models per job in order of preference
 6. **Monitoring**: checks that each agent received its task, shows what it is doing, waits for it to finish, and answers the questions and one-time permission requests it stops on, as far as you allow
 7. **Cost**: estimates cost per agent and says where to delegate more or less
 8. **Cleanup**: saves each agent's session ID, closes its tab, and reopens the same session later with its full context
@@ -27,7 +27,7 @@ You need:
 - At least one agent CLI: `claude`, `codex`, `agy`, `kimi`, `grok`, `muse`, `qwen` or another one in the catalog
 - A terminal backend: [herdr](https://herdr.dev) or [herdr-core](https://github.com/herdrdev/herdr-core) (`hc`)
 
-CodexBar and an Artificial Analysis API key are optional. Without them, harma uses a declared budget and the bundled scores.
+CodexBar and an Artificial Analysis API key are optional. Without them, harma uses a declared budget and the bundled scores. For images, video, speech, transcription and music, add a media CLI: the Gemini API CLI (`gemini-api`) for Nano Banana 3 and the other Gemini media models, which needs an API key on a project with billing ([setup](docs/agents-and-sessions.md#set-up-the-gemini-api-cli-for-nano-banana-3)), or MiniMax's `mmx`.
 
 ## Install
 
