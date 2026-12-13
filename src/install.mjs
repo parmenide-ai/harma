@@ -82,6 +82,9 @@ export async function cmdDoctor(flags, opts = {}) {
 
   const agentClis = ['claude', 'codex', 'agy', 'kimi', 'grok', 'muse', 'qwen'].filter((b) => which(b, env));
   add('CLI di agenti', agentClis.length > 0, agentClis.join(', ') || 'nessuna', true);
+  // Optional: images, video, speech, transcription and music.
+  const mediaClis = ['gemini-api', 'mmx'].filter((b) => which(b, env));
+  add('CLI multimediali', mediaClis.length > 0, mediaClis.join(', ') || 'nessuna: per immagini, video e audio installa gemini-api o mmx');
 
   const cb = which('codexbar', env);
   let cbDetail = 'non installato: crediti da budget dichiarati o stima dai log';

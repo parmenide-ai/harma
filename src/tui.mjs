@@ -9,6 +9,7 @@
 //               model up/down · a proposal · esc back
 import { emitKeypressEvents } from 'node:readline';
 import { ORCHESTRATOR, MAX_PICKS, describe, describePick, samePick, sameChoice } from './roster.mjs';
+import { MEDIA_JOBS } from './media.mjs';
 
 export function initState({ rows, models, title = 'harma', subtitle = '' }) {
   return { view: 'list', rows, models, title, subtitle, cursor: 0, pickCursor: 0, modelCursor: 0, effortCursor: 0, editIndex: 0, editModel: null, message: '', done: null };
@@ -17,11 +18,19 @@ export function initState({ rows, models, title = 'harma', subtitle = '' }) {
 const dirty = (s) => s.rows.some((r) => !sameChoice(r.choice, r.original));
 const picksOf = (row) => (row.choice && !row.choice.none ? row.choice.picks ?? [] : []);
 
-/** Options shown in the model view: "no model" first for task rows. */
+/**
+ * Options shown in the model view: "no model" first for task rows. A media
+ * job (images, video, …) lists the models that do it; the others list agents.
+ */
 export function modelList(s) {
   const row = s.rows[s.cursor];
-  return row.single ? s.models : [{ none: true }, ...s.models];
+  const media = Boolean(MEDIA_JOBS[row.type]);
+  const models = s.models.filter((m) => (media ? m.jobs?.includes(row.type) : !m.jobs?.length));
+  return row.single ? models : [{ none: true }, ...models];
 }
+
+/** A media model's score for a job ("Elo 1212 ±14"), or null for an agent's model. */
+const mediaText = (m, type) => m?.media?.[type]?.text ?? null;
 
 const clamp = (n, len) => Math.max(0, Math.min(len - 1, n));
 const sourceFor = (row, picks) => (row.proposal && sameChoice({ picks }, row.proposal) ? 'proposta' : 'utente');
@@ -128,6 +137,8 @@ export function reduce(s, key) {
       case 'return': {
         const m = list[s.modelCursor];
         if (m.none) return { ...setRow(next, s.cursor, { none: true, source: 'utente' }, `${row.type}: nessun modello.`), view: 'list' };
+        // A media model has no effort to choose.
+        if (m.jobs?.length) return confirmPick(s, next, row, { harness: m.harness, model: m.model, effort: null });
         const same = (p) => p && p.harness === m.harness && p.model === m.model;
         const prefer = [picksOf(row)[s.editIndex], ...(row.proposal?.picks ?? [])].find(same)?.effort
           ?? m.best?.effort ?? m.default_effort;
@@ -146,22 +157,26 @@ export function reduce(s, key) {
       case 'escape': case 'q': return { ...next, view: 'model' };
       case 'return': {
         const m = s.editModel;
-        const pick = { harness: m.harness, model: m.model, effort: efforts[s.effortCursor].effort };
-        if (row.single) {
-          return { ...setRow(next, s.cursor, { picks: [pick], source: 'utente' }, `${row.type}: ${describePick(pick)}.`), view: 'list', editModel: null };
-        }
-        const picks = picksOf(row);
-        const dup = picks.findIndex((p, i) => i !== s.editIndex && samePick(p, pick));
-        if (dup >= 0) return { ...next, view: 'picks', editModel: null, pickCursor: dup, message: `${describePick(pick)} è già nella lista (n.${dup + 1}).` };
-        const updated = [...picks];
-        updated[s.editIndex] = pick;
-        const verb = s.editIndex < picks.length ? 'Cambiato' : 'Aggiunto';
-        return { ...setPicks(next, row, updated, `${verb}: ${describePick(pick)} (n.${s.editIndex + 1}).`), view: 'picks', editModel: null, pickCursor: s.editIndex };
+        return confirmPick(s, next, row, { harness: m.harness, model: m.model, effort: efforts[s.effortCursor].effort });
       }
       default: return next;
     }
   }
   return next;
+}
+
+/** Put the chosen model (and effort) in the row: replace or add the pick being edited. */
+function confirmPick(s, next, row, pick) {
+  if (row.single) {
+    return { ...setRow(next, s.cursor, { picks: [pick], source: 'utente' }, `${row.type}: ${describePick(pick)}.`), view: 'list', editModel: null };
+  }
+  const picks = picksOf(row);
+  const dup = picks.findIndex((p, i) => i !== s.editIndex && samePick(p, pick));
+  if (dup >= 0) return { ...next, view: 'picks', editModel: null, pickCursor: dup, message: `${describePick(pick)} è già nella lista (n.${dup + 1}).` };
+  const updated = [...picks];
+  updated[s.editIndex] = pick;
+  const verb = s.editIndex < picks.length ? 'Cambiato' : 'Aggiunto';
+  return { ...setPicks(next, row, updated, `${verb}: ${describePick(pick)} (n.${s.editIndex + 1}).`), view: 'picks', editModel: null, pickCursor: s.editIndex };
 }
 
 function setRow(s, i, choice, message) {
@@ -224,9 +239,11 @@ export function render(s, { width = 100, color = true } = {}) {
     picks.forEach((p, i) => {
       const m = s.models.find((x) => x.harness === p.harness && x.model === p.model);
       const e = m?.efforts.find((x) => x.effort === p.effort);
+      const score = mediaText(m, row.type);
       const text = narrow
         ? `${i + 1}. ${describePick(p)}  ${m?.credit ?? '?'}`
-        : `${i + 1}. ${fit(describePick(p), 40)} indice ${fit(num(e?.index), 6)} ${fit(`costo/task ${num(e?.cost, '$')}`, 18)} ${creditText(m)}`;
+        : score ? `${i + 1}. ${fit(`${p.harness}:${p.model}`, 40)} ${fit(score, 25)} ${creditText(m)}`
+          : `${i + 1}. ${fit(describePick(p), 40)} indice ${fit(num(e?.index), 6)} ${fit(`costo/task ${num(e?.cost, '$')}`, 18)} ${creditText(m)}`;
       lines.push(i === s.pickCursor ? st.inv(`❯ ${text}`) : `  ${text}`);
     });
     const add = picks.length >= MAX_PICKS ? st.dim(`(massimo ${MAX_PICKS} modelli)`) : '+ aggiungi un modello';
@@ -246,9 +263,11 @@ export function render(s, { width = 100, color = true } = {}) {
     list.slice(start, start + height).forEach((m, j) => {
       const i = start + j;
       const text = m.none ? '— nessun modello per questo lavoro'
-        : narrow
-          ? `${fit(`${m.harness}:${m.model}`, Math.min(30, W - 30))} ${fit(`max ${num(m.best?.index)}`, 9)} ${m.credit}`
-          : `${fit(`${m.harness}:${m.model}`, 34)} ${fit(`indice max ${num(m.best?.index)}${m.best ? ` @${m.best.effort}` : ''}`, 24)} ${creditText(m)}`;
+        : mediaText(m, row.type)
+          ? `${fit(`${m.harness}:${m.model}`, narrow ? Math.min(30, W - 30) : 34)} ${fit(mediaText(m, row.type), narrow ? 16 : 24)} ${narrow ? m.credit : creditText(m)}`
+          : narrow
+            ? `${fit(`${m.harness}:${m.model}`, Math.min(30, W - 30))} ${fit(`max ${num(m.best?.index)}`, 9)} ${m.credit}`
+            : `${fit(`${m.harness}:${m.model}`, 34)} ${fit(`indice max ${num(m.best?.index)}${m.best ? ` @${m.best.effort}` : ''}`, 24)} ${creditText(m)}`;
       const pi = m.none ? -1 : proposed.findIndex((p) => p.harness === m.harness && p.model === m.model);
       const ti = m.none ? -1 : taken.findIndex((p) => p.harness === m.harness && p.model === m.model);
       const mark = narrow

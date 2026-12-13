@@ -125,7 +125,9 @@ test('AA refresh maps "(Max)" variants onto the family and writes the user catal
   const fetchImpl = async (url) => { urls.push(url); return { ok: true, json: async () => pages[new URL(url).searchParams.get('page')] }; };
   const res = await refreshFromAA({ ...catalog, aa_api_url: 'https://artificialanalysis.ai/api/v2/data/llms/models' }, { env: { ...sb.env, AA_API_KEY: 'k' }, fetchImpl });
   assert.ok(existsSync(res.dest));
-  assert.deepEqual(urls.map((u) => u.split('?')[0]), Array(2).fill('https://artificialanalysis.ai/api/v2/language/models/free'));
+  const language = urls.filter((u) => u.includes('/language/'));
+  assert.deepEqual(language.map((u) => u.split('?')[0]), Array(2).fill('https://artificialanalysis.ai/api/v2/language/models/free'));
+  assert.equal(urls.length - language.length, 6); // one leaderboard per media job
   const fresh = loadCatalog({ env: sb.env });
   assert.equal(fresh.origin, 'user-refresh');
   assert.equal(fresh.models['claude-opus-5-5'].aa.index.max, 61);

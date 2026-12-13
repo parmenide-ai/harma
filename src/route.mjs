@@ -2,6 +2,9 @@
 //   score = index − cost_weight × cost_per_task + credit adjustment
 // filtered by min_index, by installed CLIs and by credit state. The profiles
 // below are defaults; .harma/config.json "routing" overrides them per task type.
+// Media jobs (images, video, speech, transcription, music) rank their models by
+// Artificial Analysis's media score instead (Elo, or word error rate).
+import { MEDIA_JOBS, MEDIA_ALIASES } from './media.mjs';
 
 export const TASK_PROFILES = {
   pianificazione: { min_index: 45, cost_weight: 0.5, label: 'pianificazione: massima intelligenza, il costo conta poco' },
@@ -10,6 +13,7 @@ export const TASK_PROFILES = {
   debugging: { min_index: 45, cost_weight: 0.75, label: 'debugging: intelligenza alta, il costo conta poco' },
   ricerca: { min_index: 35, cost_weight: 1.5, label: 'ricerca: buona intelligenza, costo contenuto' },
   estrazione: { min_index: 30, mode: 'cheapest', label: 'estrazione: il più economico con indice ≥ soglia' },
+  ...Object.fromEntries(Object.entries(MEDIA_JOBS).map(([type, j]) => [type, { media: true, metric: j.metric, label: j.label }])),
 };
 
 export const TASK_ALIASES = {
@@ -19,6 +23,7 @@ export const TASK_ALIASES = {
   debug: 'debugging', 'problem-solving': 'debugging', problemi: 'debugging',
   research: 'ricerca',
   extraction: 'estrazione', clerk: 'estrazione',
+  ...MEDIA_ALIASES,
 };
 
 export function taskProfile(type, config = {}) {
@@ -37,6 +42,8 @@ export function route(type, { rankRows, credits = [], config = {}, author = null
   const p = taskProfile(type, config);
   if (!p) return null;
   const creditBy = new Map(credits.map((c) => [c.harness, c]));
+  if (p.media) return routeMedia(p, rankRows, creditBy, top);
+  rankRows = rankRows.filter((r) => !r.media);
   // Unknown cost is never treated as cheap: assume the highest known cost.
   const knownCosts = rankRows.map((r) => r.cost_per_task).filter((x) => x !== null);
   const worstCost = knownCosts.length ? Math.max(...knownCosts) : 0;
@@ -65,5 +72,24 @@ export function route(type, { rankRows, credits = [], config = {}, author = null
     out.push({ ...r, score, credit: status, why: why.join(' · ') });
   }
   out.sort((a, b) => b.score - a.score || b.index - a.index);
+  return { profile: p, candidates: out.slice(0, top), skipped };
+}
+
+/** Media job: the models that do it, by their AA media score, credits breaking near ties. */
+function routeMedia(p, rankRows, creditBy, top) {
+  const out = [];
+  const skipped = [];
+  for (const r of rankRows) {
+    const m = r.media?.[p.type];
+    if (!m) continue;
+    const c = creditBy.get(r.harness);
+    const status = c?.status ?? 'sconosciuto';
+    if (m.score === null) { skipped.push({ ...r, reason: `${m.text} su Artificial Analysis` }); continue; }
+    if (status === 'esaurito') { skipped.push({ ...r, reason: `crediti ${r.harness} esauriti` }); continue; }
+    const score = m.score + (CREDIT_ADJUST[status] ?? 0);
+    const why = [m.text, `crediti ${status}${c?.remaining_pct !== null && c?.remaining_pct !== undefined ? ` (${c.remaining_pct}% residuo)` : ''}`];
+    out.push({ ...r, score, credit: status, why: why.join(' · ') });
+  }
+  out.sort((a, b) => b.score - a.score);
   return { profile: p, candidates: out.slice(0, top), skipped };
 }

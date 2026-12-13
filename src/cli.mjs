@@ -43,6 +43,7 @@ Conoscere le risorse
   models                         CLI di agenti, modelli ed effort su questa macchina
   credits                        crediti e limiti per provider (CodexBar, budget, stima dai log)
   rank [--refresh] [--top N]     intelligenza per modello × effort (Artificial Analysis)
+  rank --task-type <lavoro>      immagini, video, voce, trascrizione, musica: la classifica AA (Elo, WER)
   route <tipo> [--author h:m]    classifica per: pianificazione, sviluppo, review, debugging, ricerca, estrazione
 
 Scegliere i modelli (l'utente valida o cambia le proposte)
@@ -54,7 +55,7 @@ Scegliere i modelli (l'utente valida o cambia le proposte)
 Delegare (con policy "confirm" serve --yes, dopo il consenso dell'utente)
   dispatch --name <n> (--model h:m [--effort e] | --task-type <tipo>) [--prompt "…" | --prompt-file f] [--wait] [--yes]
            [--layout auto|workspace|tab|split[:right|:down]] [--worktree [--branch b] [--base ref]]
-           [--headless [--max-time s] [--read-only]] [--machine <macchina herdr> --cwd <cartella là>]
+           [--headless [--max-time s] [--read-only]] [--input f[,f]] [--out percorso] [--machine <macchina herdr> --cwd <cartella là>]
                                  layout auto: dentro herdr un pane accanto all'orchestratore finché c'è
                                  spazio, poi un tab; fuori un workspace per progetto
                                  --worktree: checkout git separato; --base: parte da quel branch o commit
@@ -62,6 +63,9 @@ Delegare (con policy "confirm" serve --yes, dopo il consenso dell'utente)
                                  --headless: un compito, una risposta (modo print della CLI), in un pane
                                  --read-only: il lavoro non scrive (codex --sandbox read-only,
                                  claude --permission-mode plan); per ricerca e review
+                                 immagini, modifica-immagini, video, voce, trascrizione, musica:
+                                 --input i file di partenza, --out dove va il risultato (un file, o
+                                 una cartella che finisce con /; senza, .harma/runs/<nome>/out/)
                                  --machine: l'agente gira sul server herdr di un'altra macchina
   send <nome> "<testo>" [--wait] [--yes]
                                  harma controlla che l'agente parta; se resta fermo rimanda il testo una volta

@@ -45,6 +45,8 @@ When you report these, mention where the numbers come from:
 - **Estimates**: the "stima 7g" figure is local tokens × API list price. For a subscription it's not what the user pays; say so when you quote it.
 - **Scores**: they come from a bundled Artificial Analysis snapshot unless `harma rank --refresh` ran with `AA_API_KEY`. Mention the snapshot date when you rely on it.
 
+For images, video, speech, transcription or music, `harma rank --task-type <immagini|modifica-immagini|video|voce|trascrizione|musica> --json` shows the models that do that job, ranked by Artificial Analysis's media leaderboard (Elo, or word error rate for transcription).
+
 ### 3. Propose models and let the user choose
 
 ```sh
@@ -86,6 +88,17 @@ How the agent runs:
 - **`--machine <name> --cwd <folder>`**: the agent runs on another machine's herdr (one listed by `herdr machine list`). Use it only when the user asks for that machine. harma can't check the CLIs there, and the user answers any trust dialog.
 
 harma checks that the agent took the task and sends it once more when the agent lost it (Muse, for one, can restart after updating itself). If the task still doesn't arrive, or a dialog stopped the agent first, `dispatch` exits with code 4 and harma keeps the task aside: `harma wait <name>` delivers it as soon as the agent is free, with no new `--yes`. `wait` tries it once; if it fails again, read the screen and use `harma send <name> --pending` when the agent is ready. When the output says a delivery isn't verified (herdr can't read that agent's state), read the screen before relying on it. Add `--keep` for an agent you'll need again, such as a builder that will get review fixes or a reviewer for more rounds: `cleanup` then leaves it open until you name it.
+
+**Images, video, speech, transcription and music** go through harma too, as media jobs, never by calling `gemini-api` or `mmx` yourself:
+
+```sh
+harma dispatch --name hero --task-type immagini --prompt "<description>" --out assets/hero.png
+harma dispatch --name edit --task-type modifica-immagini --input assets/hero.png --prompt "<the change>" --out assets/hero-v2.png
+harma dispatch --name intro --task-type voce --prompt-file script.md --out audio/
+harma dispatch --name notes --task-type trascrizione --input interview.mp3
+```
+
+Every generation is billed by the provider: show the plan and get the user's yes for each one, as for any agent, and never generate "to try". Write the description yourself from what the user asked, concretely: subject, style, framing, text that must appear. `--out` puts the file where the project needs it (a file with its extension, or a folder ending with `/`); without it, the file stays in `.harma/runs/`. Add `--wait` to get the path back, or read it later with `harma read <name>`; then tell the user where the file is, and look at an image before you describe it. If the provider refuses (no billing on the key, a quota), `dispatch` exits 1 with its message: pass it on, and for "limit: 0 requests per day on Free Tier" follow `references/troubleshooting.md`.
 
 Name agents in lowercase, unique among open agents (`planner`, `builder`, `review-1`). Write a self-contained brief: the goal, the files, the constraints, what "done" means, and how to report back, for example "write your result to `.harma/out/<name>.md`". The agent starts with none of your context, so anything you leave out of the brief it will guess.
 

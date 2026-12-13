@@ -8,6 +8,10 @@ Model intelligence comes from the [Artificial Analysis](https://artificialanalys
 
 `harma rank --refresh` downloads current scores and cost per task from the free Artificial Analysis API (`/api/v2/language/models/free`, every page). Harma stores those figures in `~/.config/harma/aa-benchmarks.json` and applies them to the bundled catalog they were fetched for. The bundled catalog supplies the model list, prices and CLI settings. Run the refresh again after a catalog update or when upgrading from the old `catalog.json` cache. The API key is read from `AA_API_KEY`, or from the delegation-kit key file `~/.local/share/delegation-kit/config/artificial-analysis.env` when it exists. A model or effort level without a score stays unknown, and routing leaves it out.
 
+### Media scores
+
+Images, video, speech, transcription and music have no Intelligence Index. Artificial Analysis ranks those models in blind comparisons instead, as an Elo score per leaderboard, and ranks transcription by word error rate. harma bundles those figures in `data/media.json`, its own file, since the registry behind `data/catalog.json` doesn't list media models. `harma rank --refresh` also reads the free media leaderboards (`/api/v2/media/<leaderboard>/models/free`, one request each), matching each model by its Artificial Analysis slug or, for music and transcription, by name. `harma rank --task-type immagini` shows one leaderboard.
+
 ## Routing
 
 For each job, harma scores every installed model and effort pair:
@@ -30,6 +34,8 @@ Each job has its own minimum index and cost weight, so planning favours intellig
 The credit adjustment is +2 for `ampio`, 0 for `ok`, −1 for `sconosciuto` and −8 for `scarso`. Models whose credits are `esaurito` are left out. When a cost per task is unknown, harma assumes the highest known cost, so an unmeasured model never looks cheap.
 
 To change a profile for one project, set `routing.<job>` in `.harma/config.json`, for example `{"routing": {"sviluppo": {"min_index": 45, "cost_weight": 1}}}`.
+
+A media job scores its models by their Artificial Analysis media score, the Elo, or 1000 × (1 − word error rate) for transcription, plus the same credit adjustment. A model with no score is left out of the proposals, but you can still choose it.
 
 The proposal for each job is the top candidate plus the best candidate on a different CLI, as a backup. When you've saved your own models for a job, `dispatch --task-type` uses them instead; [Choose the models for each job](choosing-models.md#use-several-models-for-one-job) explains how it picks among them.
 
