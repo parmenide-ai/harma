@@ -57,10 +57,12 @@ When you chose "no model" for a job, `dispatch --task-type` refuses it by design
 
 ## Credits show as unknown
 
-`sconosciuto` means harma has no reliable figure for that provider:
+`sconosciuto` means harma has no reliable figure for that provider. The last column of `harma credits` (`detail` in `--json`) says why:
 
 - **CodexBar isn't installed or not running**: install [CodexBar](https://github.com/steipete/CodexBar), or declare a budget
+- **CodexBar reports an error** (the reason starts with `codexbar:`): CodexBar's message names the fix, for example allowing CodexBar into the Keychain entry where a CLI keeps its credentials, or signing in to the provider in a supported browser and pressing Refresh in CodexBar
 - **CodexBar doesn't report this provider**: enable the provider in the CodexBar app
+- **CodexBar doesn't meter this CLI**: harma can't read its balance. For `gemini-api`, check the spend at [aistudio.google.com/spend](https://aistudio.google.com/spend)
 - **No CodexBar and no budget**: add `budgets.<provider>` to `.harma/config.json`, as shown in [How harma decides](how-harma-decides.md#credits)
 
 ## A model has no score

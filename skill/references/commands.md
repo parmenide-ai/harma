@@ -32,6 +32,22 @@ Every command takes `--json`. Targets are `harness:model` (for example `claude:c
 
 Jobs: `pianificazione` (planning), `sviluppo` (development), `review`, `debugging`, `ricerca` (research), `estrazione` (extraction). English aliases are accepted.
 
+## JSON output
+
+The keys `--json` prints for the commands you parse most. Lists are arrays of objects; a value harma doesn't know is `null`.
+
+| Command | Top-level keys | Each row |
+|---|---|---|
+| `models` | `fetched_at`, `clis`, `models` | `clis`: `harness`, `binary`, `state`, `version`, `billing`; `models`: `harness`, `model`, `efforts`, `default_effort`, `jobs` (media jobs; empty for an agent's model), `source` |
+| `credits` | `fetched_at`, `codexbar` (`"ok"` or why CodexBar couldn't be read), `rows` | `harness`, `provider`, `remaining_pct`, `status` (a credit state), `windows` (`window`, `used_pct`, `resets_at`), `source`, `detail` (why a balance is unknown), `estimate` (`usd`, `window_days`) |
+| `rank` | `catalog`, `refresh`, `rows` | `harness`, `model`, `effort`, `index`, `cost_per_task`, `provider`, `aa_date` |
+| `rank --task-type job` | `type`, `metric`, `aa_leaderboard`, `refresh`, `rows` | `harness`, `model`, `provider`, `score`, `text`, `aa_date` |
+| `route job` | `profile`, `candidates`, `skipped`, `user_choice`, `user_pick` | `candidates`: `harness`, `model`, `effort`, `index`, `cost_per_task`, `score`, `credit`, `why`; `skipped`: the same with `reason` |
+| `status` | `orchestrator`, `policy`, `agents` | `agente`, `modello`, `effort`, `lavoro`, `modo`, `stato`, `compito`, `tenuto`, `backend`, `da`, `sessione` |
+| `costs` | `agents`, `providers`, `advice` | `agents`: `agente`, `modello`, `token`, `stima`, `nota`; `providers`: the `credits` rows; `advice`: sentences to pass on |
+
+If your parsing finds no rows, run the command without `--json` and read the table before you report anything.
+
 ## Exit codes
 
 - `0`: done
@@ -42,7 +58,7 @@ Jobs: `pianificazione` (planning), `sviluppo` (development), `review`, `debuggin
 
 ## Credit states
 
-`ampio` (60% or more left), `ok`, `scarso` (below 20%), `esaurito` (below 5%), `sconosciuto` (not measured). The user can change the thresholds in `.harma/config.json` → `thresholds`.
+`ampio` (60% or more left), `ok`, `scarso` (below 20%), `esaurito` (below 5%), `sconosciuto` (not measured: the row's `detail` says why). The user can change the thresholds in `.harma/config.json` → `thresholds`.
 
 ## How dispatch picks from the user's list
 

@@ -35,7 +35,16 @@ The agents still work. Run `harma wait` again, or do other work and come back.
 
 ## Credits are `sconosciuto`
 
-harma has no reliable figure. Say so; don't estimate. Suggest one of: install or start CodexBar, enable the provider in CodexBar, or declare a budget in `.harma/config.json`:
+harma has no reliable figure. Say so; don't estimate, and give the reason in the row's `detail` (or in the top-level `codexbar` when CodexBar couldn't be read at all), not one of your own. When every row is unknown and `codexbar` is `"ok"`, your parsing is wrong: run `harma credits` without `--json` and read the table.
+
+The fix depends on the reason:
+
+- **CodexBar couldn't be read** (`codexbar` isn't `"ok"`): install or start CodexBar.
+- **CodexBar reports an error for the provider** (`detail` starts with `codexbar:`): pass on CodexBar's message, which names the fix, such as allowing it into the Keychain or signing in to the provider in a browser.
+- **CodexBar doesn't report the provider**: enable it in the CodexBar app.
+- **CodexBar doesn't meter that CLI at all** (no `provider`, as for `gemini-api`): the user checks the spend on the provider's page, which `detail` names.
+
+For a provider CodexBar can't read, the user can also declare a budget in `.harma/config.json`:
 
 ```json
 { "budgets": { "codex": { "limit": 100, "currency": "USD" } } }

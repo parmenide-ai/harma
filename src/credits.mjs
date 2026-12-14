@@ -66,7 +66,10 @@ export async function collectCredits({ harnessNames, config, catalog, env = proc
       harness: h, provider, fetched_at: now(),
       source: null, remaining_pct: null, status: 'sconosciuto', detail: null, windows: [], cost: null, estimate: null,
     };
-    if (s?.ok) {
+    if (!provider) {
+      const url = HARNESS_META[h]?.spendUrl;
+      row.detail = `CodexBar non legge questo provider${url ? `: la spesa si vede su ${url}` : ''}`;
+    } else if (s?.ok) {
       Object.assign(row, { source: s.source, remaining_pct: s.remaining_pct, windows: s.windows, cost: s.cost, credits_remaining: s.credits_remaining, updated_at: s.updated_at });
     } else if (s?.error) {
       row.detail = `codexbar: ${s.error}`;

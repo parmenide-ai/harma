@@ -82,6 +82,21 @@ test('without codexbar a declared budget plus local logs gives the remaining sha
   assert.match(row.source, /budget dichiarato/);
 });
 
+test('an unknown balance says why: CodexBar\'s error, or a CLI CodexBar does not meter', async () => {
+  const sb = sandbox({ bins: ['codexbar', 'claude', 'gemini-api'] });
+  await run(sb, ['credits', '--json']);
+  const by = Object.fromEntries(JSON.parse(sb.output()).rows.map((r) => [r.harness, r]));
+  assert.equal(by['gemini-api'].status, 'sconosciuto');
+  assert.match(by['gemini-api'].detail, /aistudio\.google\.com\/spend/);
+  const adv = adviceFor([
+    by['gemini-api'],
+    { harness: 'muse', provider: 'muse', status: 'sconosciuto', detail: 'codexbar: not allowed to read Keychain.' },
+  ]);
+  assert.match(adv[0], /^gemini-api: crediti sconosciuti — .*aistudio\.google\.com\/spend$/);
+  assert.doesNotMatch(adv[0], /budget/);
+  assert.match(adv[1], /^muse: crediti sconosciuti — codexbar: not allowed to read Keychain\. In alternativa dichiara un budget/);
+});
+
 test('codexbar summaries keep the tightest window and errors stay unknown', () => {
   const s = summarizeEntry({ provider: 'x', usage: { primary: { usedPercent: 30 }, secondary: { usedPercent: 70 } } });
   assert.equal(s.remaining_pct, 30);
