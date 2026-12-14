@@ -2,6 +2,13 @@
 
 All notable changes to harma, newest first. Versions follow [semantic versioning](https://semver.org/).
 
+## 0.8.1 (2026-12-14)
+
+Credit balances an agent can't misread:
+
+- **The JSON shapes are in the skill**: the skill told agents to run `harma credits --json` without saying what it prints, so an orchestrator looked for the providers under keys that don't exist, found none, and told the user that harma knew no balance because CodexBar was missing. CodexBar was running, and the output had every balance under `rows`. The skill's command reference now lists the keys of `models`, `credits`, `rank`, `route`, `status` and `costs`. An agent whose parsing finds nothing reads the table without `--json` before it reports anything, and it gives the reason harma prints for an unknown balance, never one of its own
+- **An unknown balance says why**: the `gemini-api` row of `harma credits` was empty. It now says CodexBar doesn't meter that CLI and that the spend shows at https://aistudio.google.com/spend. `harma costs` passes on each unknown row's reason, such as CodexBar's own error, instead of always suggesting to enable the provider in CodexBar or declare a budget, which can't help for `gemini-api`
+
 ## 0.8.0 (2026-12-13)
 
 harma runs more than agents: images, video, speech, transcription and music.

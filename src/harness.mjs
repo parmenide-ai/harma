@@ -18,6 +18,8 @@ export const HARNESS_META = {
   qwen: { herdrKind: 'qwen', codexbar: 'qwencloud' },
   mmx: { codexbar: 'minimax' },
   vibe: { codexbar: 'mistral' },
+  // CodexBar doesn't meter the Gemini API: its spend shows only in AI Studio.
+  'gemini-api': { spendUrl: 'https://aistudio.google.com/spend' },
   // Claude Code pointed at another provider: needs that provider's env set up.
   'claude-moonshot': { codexbar: 'moonshot', variantOf: 'claude' },
   'claude-zai': { codexbar: 'zai', variantOf: 'claude' },

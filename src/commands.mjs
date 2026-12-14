@@ -1385,7 +1385,13 @@ export function adviceFor(rows, agents = []) {
     } else if (r.status === 'ampio') {
       out.push(`${r.harness}: margine ampio (${r.remaining_pct}%)${busy} — può prendere più lavoro.`);
     } else if (r.status === 'sconosciuto') {
-      out.push(`${r.harness}: crediti sconosciuti — attiva ${r.provider ?? 'il provider'} in CodexBar o dichiara un budget in .harma/config.json → budgets.${r.provider ?? '<provider>'}.`);
+      // The row's detail says why (CodexBar's own error, or no CodexBar for this CLI).
+      const why = r.detail ? ` — ${r.detail.replace(/\.$/, '')}` : '';
+      const budget = `dichiara un budget in .harma/config.json → budgets.${r.provider}`;
+      // No period after the detail: it may end with a URL.
+      if (!r.provider) out.push(`${r.harness}: crediti sconosciuti${why}`);
+      else if (why) out.push(`${r.harness}: crediti sconosciuti${why}. In alternativa ${budget}.`);
+      else out.push(`${r.harness}: crediti sconosciuti — attiva ${r.provider} in CodexBar o ${budget}.`);
     }
   }
   return out;

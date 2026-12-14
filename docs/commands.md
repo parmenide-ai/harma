@@ -1,6 +1,6 @@
 # Command reference
 
-This page lists every `harma` command with its options and exit codes. harma prints its own messages in Italian; every command also takes `--json` for output an agent can parse.
+This page lists every `harma` command with its options and exit codes. harma prints its own messages in Italian; every command also takes `--json` for output an agent can parse. The keys of the main outputs are listed in the skill's [command reference](../skill/references/commands.md#json-output).
 
 Model targets are written `harness:model`, where the harness is the CLI that runs the model, for example `claude:claude-opus-5-5` or `codex:gpt-6.2-sol`. `harma models` lists the valid pairs on your machine.
 
@@ -29,7 +29,7 @@ Model targets are written `harness:model`, where the harness is the CLI that run
 | Command | Description |
 |---|---|
 | `models` | Agent and media CLIs on `PATH`, their models and effort levels, with the source of each row; the `lavori` column says `agente` or the media jobs a model does |
-| `credits` | Remaining share per provider and its state: `ampio`, `ok`, `scarso`, `esaurito` or `sconosciuto` |
+| `credits` | Remaining share per provider and its state: `ampio`, `ok`, `scarso`, `esaurito` or `sconosciuto`; for an unknown one, the last column says why |
 | `rank [--refresh] [--top count] [--task-type media_job]` | AA Intelligence Index and cost per task for each agent model and effort; with a media job (`immagini`, `video`, …), that job's AA leaderboard. `--refresh` updates the scores from the AA API |
 | `route job [--author harness:model] [--top count]` | Best candidates for a job, your saved choice, and which of your models `dispatch` would use now |
 

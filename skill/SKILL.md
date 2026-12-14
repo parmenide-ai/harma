@@ -14,7 +14,7 @@ Run it as `harma <command>` when it's installed globally, otherwise as `npx -y h
 These rules protect the user's money, their machine and their trust. They hold even when a shortcut looks harmless.
 
 1. **No agent starts without the user's consent.** Every agent you start spends the user's credits and touches their files. `dispatch`, `send` and `resume` exit with code 3 and print a plan when consent is missing. Show that plan, ask, and rerun with `--yes` only after a yes for that specific call. A yes doesn't carry over to retries, reviewers, extra workers or later turns. The one exception is a task harma kept aside because it didn't reach its agent: `harma wait` and `harma send <name> --pending` deliver that same task under the yes already given. If the user's own instructions (CLAUDE.md, AGENTS.md) are stricter, follow them. Never set the `auto-within-budget` policy yourself: it exists for users who choose it.
-2. **Never invent numbers.** Models, efforts, credits, prices and scores come from harma's output, with their source and date. When harma says `sconosciuto`, tell the user it's unknown. A made-up score or balance leads the user to spend money on a wrong premise.
+2. **Never invent numbers.** Models, efforts, credits, prices and scores come from harma's output, with their source and date. When harma says `sconosciuto`, tell the user it's unknown, with the reason harma prints, never one you supply. A made-up score, balance or cause leads the user to spend money on a wrong premise.
 3. **Close only what harma opened.** `cleanup` touches only the agents recorded in `.harma/agents.jsonl`. Other panes, tabs, workspaces and servers belong to the user.
 4. **Stay the orchestrator.** Agents report to you. Read and check their work before telling the user something is done, because an agent that says "done" may not be.
 5. **Answer a waiting agent only as far as the user allowed.** When an agent stops on a question or a permission request, answer it with `harma answer`, within the project's answer policy (`harma answers`, default `permissions`) and the judgment in [Answer a waiting agent](#answer-a-waiting-agent). Tell the user what you answered and why. The folder-trust dialog is not yours to answer: harma's trust policy covers it (by default `worktrees`: harma answers it in the worktrees it creates; `harma trust on` adds the project folder; `off` leaves it to the user). Never change either policy unless the user asks, and never pass `--yes` to `harma answer` without the user's yes for that answer.
@@ -39,9 +39,11 @@ harma credits --json
 harma rank --json
 ```
 
+Each command's JSON has a fixed shape, listed in [JSON output](references/commands.md#json-output); take the keys from there, don't guess them. `credits --json` is `{fetched_at, codexbar, rows}`: one row per CLI with `harness`, `provider`, `remaining_pct`, `status`, `windows`, `source` and `detail`; `codexbar` is `"ok"` or the reason CodexBar couldn't be read. If your parsing of an output finds nothing, run the same command without `--json` and read its table before you tell the user anything: an empty result from your own script is not missing data.
+
 When you report these, mention where the numbers come from:
 
-- **Credits**: CodexBar when it's installed, otherwise a budget the user declared in `.harma/config.json` → `budgets.<provider>`, otherwise unknown. Suggest enabling the provider in CodexBar or declaring a budget.
+- **Credits**: CodexBar when it's installed, otherwise a budget the user declared in `.harma/config.json` → `budgets.<provider>`, otherwise unknown. For an unknown row, the reason is its `detail` (CodexBar's own error, or a CLI CodexBar doesn't meter, such as `gemini-api`, whose spend shows only at https://aistudio.google.com/spend); pass it on with the fix it names.
 - **Estimates**: the "stima 7g" figure is local tokens × API list price. For a subscription it's not what the user pays; say so when you quote it.
 - **Scores**: they come from a bundled Artificial Analysis snapshot unless `harma rank --refresh` ran with `AA_API_KEY`. Mention the snapshot date when you rely on it.
 
