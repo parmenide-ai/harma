@@ -49,6 +49,12 @@ The screen lists the orchestrator first, then one row per job, each with the pro
 
 Each model is shown with its best AA Intelligence Index and its provider's credit state. Each effort level is shown with its index and cost per task. A job can also be set to "no model", and `dispatch` then refuses that job.
 
+For everyday Google tasks, choose `agy:gemini-helium` at high. Medium is
+the lighter option and xhigh is available for complex tasks. Harma checks
+the exact account-enabled ID before a local launch. Mistral 5 Flash and
+Nano, DeepSeek Flash 1214 and self-hosted Muse Glimmer 1.5 have benchmark
+entries. The available CLI list determines which models you can launch.
+
 For Gemini 4 Neon, choose `agy:gemini-4-neon` and an effort. Harma lists the
 efforts available to your Antigravity account and checks the exact ID again
 before starting an agent.

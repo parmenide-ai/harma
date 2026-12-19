@@ -133,8 +133,8 @@ test('AA refresh maps "(Max)" variants onto the family and writes the user catal
   assert.deepEqual(fams['claude-opus-5-5'], { max: 60, low: 35 });
   const sb = sandbox();
   const pages = {
-    1: { pagination: { has_more: true }, data: [{ name: 'Claude Opus 5.5 (Max)', slug: 'claude-opus-5-5-max', evaluations: { artificial_analysis_intelligence_index: 61 }, artificial_analysis_intelligence_index_cost: { cost_per_task: { total_cost: 4.2 } } }] },
-    2: { pagination: { has_more: false }, data: [{ name: 'Qwen4 Max', slug: 'qwen4-max', evaluations: { artificial_analysis_intelligence_index: 44 } }] },
+    1: { intelligence_index_version: 5.1, pagination: { page: 1, has_more: true }, data: [{ name: 'Claude Opus 5.5 (Max)', slug: 'claude-opus-5-5-max', evaluations: { artificial_analysis_intelligence_index: 61 }, artificial_analysis_intelligence_index_cost: { cost_per_task: { total_cost: 4.2 } } }] },
+    2: { intelligence_index_version: 5.1, pagination: { page: 2, has_more: false }, data: [{ name: 'Qwen4 Max', slug: 'qwen4-max', evaluations: { artificial_analysis_intelligence_index: 44 } }] },
   };
   const urls = [];
   const fetchImpl = async (url) => { urls.push(url); return { ok: true, json: async () => pages[new URL(url).searchParams.get('page')] }; };
@@ -148,6 +148,12 @@ test('AA refresh maps "(Max)" variants onto the family and writes the user catal
   assert.equal(fresh.models['claude-opus-5-5'].aa.index.max, 61);
   assert.equal(fresh.models['claude-opus-5-5'].aa.cost_per_task.max, 4.2);
   assert.equal(fresh.models['qwen4-max'].aa.index.default, 44);
+  assert.equal(fresh.models['qwen4-max'].aa.cost_per_task, null);
+  const original = readFileSync(res.dest, 'utf8');
+  pages[2].intelligence_index_version = 5;
+  await assert.rejects(refreshFromAA(catalog, { env: { ...sb.env, AA_API_KEY: 'k' }, fetchImpl }), /versione/i);
+  assert.equal(readFileSync(res.dest, 'utf8'), original);
+
   await assert.rejects(refreshFromAA(catalog, { env: sb.env }), /chiave/);
 });
 
@@ -164,7 +170,7 @@ test('a same-day catalog change invalidates the AA and project inventory caches'
   writeFileSync(bundle, JSON.stringify(bundled));
   const opts = sb.opts({
     env: { ...sb.env, AA_API_KEY: 'fixture' },
-    fetchImpl: async () => ({ ok: true, json: async () => ({ data: [{
+    fetchImpl: async () => ({ ok: true, json: async () => ({ intelligence_index_version: 5.1, pagination: { page: 1, has_more: false }, data: [{
       name: 'Claude Opus 5.5 (Max)', slug: 'claude-opus-5-5-max',
       evaluations: { artificial_analysis_intelligence_index: 77 },
     }] }) }),
@@ -191,7 +197,7 @@ test('a same-day catalog change invalidates the AA and project inventory caches'
 test('route: review avoids the author vendor, exhausted credits are skipped, extraction is cheapest', () => {
   const rows = rankRows(catalog, [
     { harness: 'claude', model: 'claude-opus-5-5', efforts: ['xhigh'] },
-    { harness: 'codex', model: 'gpt-6.1-sol', efforts: ['low', 'max'] },
+    { harness: 'codex', model: 'gpt-6.2-sol', efforts: ['low', 'max'] },
     { harness: 'kimi', model: 'kimi-k3.1-pro', efforts: ['high'] },
   ]);
   const credits = [{ harness: 'claude', status: 'ampio' }, { harness: 'codex', status: 'ok' }, { harness: 'kimi', status: 'esaurito' }];
@@ -229,21 +235,21 @@ test('dispatch without consent starts nothing and exits 3', async () => {
   assert.equal(sb.state().herdr, undefined); // herdr never called
 });
 
-test('Neon inventory and dispatch require the exact account-enabled effort ID', async (t) => {
+for (const model of ['gemini-4-neon', 'gemini-helium']) test(`${model} requires the exact account-enabled effort ID`, async (t) => {
   const sb = sandbox({ bins: ['herdr', 'claude', 'agy'] });
   t.after(() => rmSync(sb.root, { recursive: true, force: true }));
   await run(sb, ['init', '--orchestrator', 'claude:claude-opus-5-5']);
-  const env = { ...sb.env, FAKE_AGY_MODELS: 'gemini-4-neon-high\tGemini 4 Neon (High)\ngemini-4-neon-xhigh-extra' };
+  const env = { ...sb.env, FAKE_AGY_MODELS: `${model}-high\tGemini (High)\n${model}-xhigh-extra` };
   sb.clear();
   assert.equal(await run(sb, ['models', '--json'], { env }), 0);
-  const neon = JSON.parse(sb.output()).models.find((row) => row.model === 'gemini-4-neon');
-  assert.deepEqual(neon?.efforts, ['high']);
+  const selected = JSON.parse(sb.output()).models.find((row) => row.model === model);
+  assert.deepEqual(selected?.efforts, ['high']);
 
-  const dispatch = ['dispatch', '--name', 'neon', '--model', 'agy:gemini-4-neon', '--effort', 'xhigh', '--yes'];
+  const dispatch = ['dispatch', '--name', 'neon', '--model', `agy:${model}`, '--effort', 'xhigh', '--yes'];
   assert.equal(await run(sb, dispatch, { env }), 1);
   assert.equal(agents(sb).length, 0);
-  assert.equal(await run(sb, dispatch, { env: { ...env, FAKE_AGY_MODELS: 'gemini-4-neon-xhigh\tGemini 4 Neon (XHigh)' } }), 0);
-  assert.deepEqual(sb.state().herdr.agents[0].args, ['--model', 'gemini-4-neon-xhigh', '--effort', 'xhigh']);
+  assert.equal(await run(sb, dispatch, { env: { ...env, FAKE_AGY_MODELS: `${model}-xhigh\tGemini (XHigh)` } }), 0);
+  assert.deepEqual(sb.state().herdr.agents[0].args, ['--model', `${model}-xhigh`, '--effort', 'xhigh']);
 });
 
 test('dispatch --yes on herdr opens one tab per agent, records the session and sends the task', async () => {

@@ -1,6 +1,6 @@
 // What this machine can run: agent CLIs on PATH, their models, their efforts.
 // Codex lists its models and efforts in ~/.codex/models_cache.json (machine
-// source). Neon also requires an exact match in the Antigravity account's
+// source). Helium and Neon require an exact match in the Antigravity account's
 // model inventory. Other models come from the catalog.
 import { join } from 'node:path';
 import { homedir } from 'node:os';
@@ -9,7 +9,7 @@ import { harnesses } from './catalog.mjs';
 import { meta } from './harness.mjs';
 import { mediaJobsOf } from './media.mjs';
 
-export const AGY_NEON = 'gemini-4-neon';
+export const AGY_INVENTORY_MODELS = new Set(['gemini-4-neon', 'gemini-helium']);
 
 export async function agyModelIds(binary, env) {
   const result = await run(binary, ['models'], { env, timeout: 10_000 });
@@ -37,8 +37,8 @@ export async function inventory({ catalog, env = process.env, config = {}, versi
     if (state !== 'installato') continue;
 
     const machine = name === 'codex' ? await codexModels(env, path, version) : null;
-    const hasNeon = name === 'agy' && h.models?.[AGY_NEON];
-    const agyIds = hasNeon ? await agyModelIds(path, env) : null;
+    const checkInventory = name === 'agy' && Object.keys(h.models ?? {}).some((id) => AGY_INVENTORY_MODELS.has(id));
+    const agyIds = checkInventory ? await agyModelIds(path, env) : null;
     const models = machine ?? Object.keys(h.models ?? {}).map((id) => {
       // A media model has no effort: it makes one image, video or audio per job.
       if (mediaJobsOf(catalog.models?.[id]).length) return { model: id, efforts: [], default: null, source: `catalogo multimediale di harma (${catalog.media_generated_at ?? h.verified_on})` };
@@ -55,8 +55,8 @@ export async function inventory({ catalog, env = process.env, config = {}, versi
       };
     });
     for (const mm of models) {
-      if (agyIds && mm.model === AGY_NEON) {
-        mm.efforts = mm.efforts.filter((effort) => agyIds.has(h.models[AGY_NEON].names?.[effort]));
+      if (agyIds && AGY_INVENTORY_MODELS.has(mm.model)) {
+        mm.efforts = mm.efforts.filter((effort) => agyIds.has(h.models[mm.model].names?.[effort]));
         if (!mm.efforts.length) continue;
         if (!mm.efforts.includes(mm.default)) mm.default = null;
         mm.source = 'agy models';

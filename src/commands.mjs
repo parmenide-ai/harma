@@ -6,7 +6,7 @@ import {
   projectRoot, loadConfig, saveConfig, appendEvent, readEvents, agentsFromEvents,
   writeCache, readCache, hasProject, DEFAULT_CONFIG, ensureGitignore, readText,
 } from './state.mjs';
-import { AGY_NEON, agyModelIds, inventory } from './inventory.mjs';
+import { AGY_INVENTORY_MODELS, agyModelIds, inventory } from './inventory.mjs';
 import { collectCredits } from './credits.mjs';
 import { rankRows, refreshFromAA } from './rank.mjs';
 import { route, taskProfile, TASK_PROFILES } from './route.mjs';
@@ -462,7 +462,7 @@ export async function cmdDispatch(flags, opts = {}) {
     return { needsConfirmation: true, plan, exitCode: EXIT_NEEDS_CONFIRM };
   }
 
-  if (pick.harness === 'agy' && pick.model === AGY_NEON && !machine) {
+  if (pick.harness === 'agy' && AGY_INVENTORY_MODELS.has(pick.model) && !machine) {
     const models = await agyModelIds(binary, c.env);
     if (!models.has(spec.modelId)) {
       throw new HarmaError(`agy models non espone ${spec.modelId}`, { hint: 'Verifica il livello e il piano Antigravity del tuo account' });

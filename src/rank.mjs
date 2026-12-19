@@ -61,7 +61,9 @@ export function aaFamilies(rows, pick = (r) => r.evaluations?.artificial_analysi
     let variant = null;
     const m = name.match(VARIANT);
     if (m) variant = m[2].split(',').map((p) => p.trim().toLowerCase()).find((p) => VARIANT_WORDS.has(p)) ?? null;
-    const family = variant && slug.endsWith(`-${variant}`) ? slug.slice(0, -variant.length - 1) : slug;
+    let family = variant && slug.endsWith(`-${variant}`) ? slug.slice(0, -variant.length - 1) : slug;
+    // The 1214 max row uses an undated slug, while high includes the revision.
+    if (m?.[1].trim() === 'DeepSeek V4.1 Flash 1214') family = 'deepseek-v4-1-flash-1214';
     (out[family] ??= {})[variant ?? 'default'] = pick(r);
   }
   return out;
@@ -95,6 +97,7 @@ export async function refreshFromAA(catalog, { env = process.env, fetchImpl = fe
     throw new HarmaError('Nessuna chiave Artificial Analysis', { hint: 'Imposta AA_API_KEY (gratuita su artificialanalysis.ai). Senza chiave harma usa lo snapshot incluso.' });
   }
   const url = aaUrl(catalog);
+  const version = Object.values(catalog.models).find((model) => model.aa?.index_version)?.aa.index_version;
   const rows = [];
   for (let page = 1; page <= MAX_PAGES; page++) {
     let res;
@@ -105,10 +108,16 @@ export async function refreshFromAA(catalog, { env = process.env, fetchImpl = fe
     }
     if (!res.ok) throw new HarmaError(`Artificial Analysis ha risposto HTTP ${res.status}`);
     const body = await res.json();
-    const data = Array.isArray(body) ? body : body?.data;
-    if (!Array.isArray(data)) throw new HarmaError('Risposta Artificial Analysis inattesa');
+    if (!version || String(body?.intelligence_index_version) !== version) {
+      throw new HarmaError('Versione di Artificial Analysis incompatibile con il catalogo');
+    }
+    const { data, pagination } = body;
+    if (!Array.isArray(data) || pagination?.page !== page || typeof pagination.has_more !== 'boolean') {
+      throw new HarmaError('Risposta Artificial Analysis inattesa');
+    }
     rows.push(...data);
-    if (!body?.pagination?.has_more) break;
+    if (!pagination.has_more) break;
+    if (!data.length || page === MAX_PAGES) throw new HarmaError('Risposta Artificial Analysis incompleta');
   }
   const fams = aaFamilies(rows);
   const costs = aaFamilies(rows, aaRowCost);
@@ -130,7 +139,7 @@ export async function refreshFromAA(catalog, { env = process.env, fetchImpl = fe
     if (!sameScores(index, aa.index)) changes.push({ model: id, change: 'indice aggiornato', old: aa.index, new: index });
     benchmarks[id] = {
       index: Object.keys(index).length ? index : null,
-      cost_per_task: Object.keys(cost).length ? cost : aa.cost_per_task,
+      cost_per_task: Object.keys(cost).length ? cost : null,
       date: today,
     };
   }

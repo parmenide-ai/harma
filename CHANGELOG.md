@@ -2,6 +2,11 @@
 
 All notable changes to harma, newest first. Versions follow [semantic versioning](https://semver.org/).
 
+## Unreleased
+
+- Add Gemini Helium to Antigravity selections with exact account inventory checks.
+- Use AA v5.1 scores and task costs, including DeepSeek Flash 1214, Mistral 5 Flash and Nano, and Muse Glimmer 1.5. Reject incompatible or incomplete language benchmark pages before updating the cache.
+
 ## 0.8.1 (2026-12-14)
 
 Credit balances an agent can't misread:
