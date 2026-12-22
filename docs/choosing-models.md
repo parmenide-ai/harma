@@ -49,6 +49,21 @@ The screen lists the orchestrator first, then one row per job, each with the pro
 
 Each model is shown with its best AA Intelligence Index and its provider's credit state. Each effort level is shown with its index and cost per task. A job can also be set to "no model", and `dispatch` then refuses that job.
 
+On Claude Code 2.1.354 or newer, use `claude:claude-opus-5-6` at high
+for development and review, xhigh for planning and max for final judgement.
+Sonnet 5.6 is available as `claude:claude-sonnet-5-6`. Existing selections
+of Claude 5.5 or Fable stay in your project configuration.
+
+Kimi K3.2 Flash appears only when the local Kimi Code configuration lists
+the exact model and effort. Its unnamed AA result does not qualify a named
+effort for automatic routing. Muse Ember 1.1 uses `muse:muse-ember-1.1`.
+
+For everyday Google tasks, choose `agy:gemini-helium` at high. Medium is
+the lighter option and xhigh is available for complex tasks. Harma checks
+the exact account-enabled ID before a local launch. Mistral 5 Flash and
+Nano, DeepSeek Flash 1214 and self-hosted Muse Glimmer 1.5 have benchmark
+entries. The available CLI list determines which models you can launch.
+
 For Gemini 4 Neon, choose `agy:gemini-4-neon` and an effort. Harma lists the
 efforts available to your Antigravity account and checks the exact ID again
 before starting an agent.
@@ -91,7 +106,7 @@ The dispatch plan names the model it took and its position, for example `n.2 di 
 The same choices work as options, which helps when you answer the orchestrator in chat:
 
 ```sh
-harma select --set "sviluppo=codex:gpt-6.2-sol@xhigh|claude:claude-sonnet-5-5@high,review=none"
+harma select --set "sviluppo=codex:gpt-6.2-sol@xhigh|claude:claude-sonnet-5-6@high,review=none"
 harma select --accept
 harma select --show
 ```

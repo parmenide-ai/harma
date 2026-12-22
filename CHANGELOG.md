@@ -2,6 +2,12 @@
 
 All notable changes to harma, newest first. Versions follow [semantic versioning](https://semver.org/).
 
+## 0.9.0 (2026-12-22)
+
+- Add Claude Opus and Sonnet 5.6, Gemini Helium, Kimi K3.2 Flash and Muse Ember 1.1. Check the local Antigravity inventory and Kimi Flash alias before launching.
+- Refresh scores and task costs to Artificial Analysis v5.1. Keep unnamed results separate from named efforts and reject incomplete or incompatible benchmark pages before updating the cache.
+- Include DeepSeek Flash 1214, Mistral 5 Flash and Nano, and Muse Glimmer 1.5 in the benchmark catalog.
+
 ## 0.8.1 (2026-12-14)
 
 Credit balances an agent can't misread:

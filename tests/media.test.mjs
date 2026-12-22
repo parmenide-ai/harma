@@ -226,7 +226,7 @@ test('rank --refresh reads each media leaderboard once and keeps the new scores'
   };
   const fetchImpl = async (url) => {
     urls.push(url);
-    if (url.includes('/language/')) return { ok: true, json: async () => ({ data: [] }) };
+    if (url.includes('/language/')) return { ok: true, json: async () => ({ intelligence_index_version: 5.1, pagination: { page: 1, has_more: false }, data: [] }) };
     const board = Object.keys(boards).find((b) => url.includes(`/media/${b}/`));
     return board ? { ok: true, json: async () => ({ data: boards[board] }) } : { ok: false, status: 403 };
   };

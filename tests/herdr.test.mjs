@@ -130,7 +130,7 @@ for (const [harness, model, keys] of [
     await run(sb, ['init', '--orchestrator', 'claude:claude-opus-5-5', '--effort', 'high', '--backend', 'herdr']);
     assert.equal(await run(sb, ['trust', 'on']), 0);
     sb.clear();
-    assert.equal(await dispatch(sb, 'agent1', model, [], { FAKE_START_BLOCKED: harness }), 0);
+    assert.equal(await dispatch(sb, 'agent1', model, [], { FAKE_START_BLOCKED: harness, FAKE_AGY_MODELS: 'gemini-4-argon-high' }), 0);
     const h = sb.state().herdr;
     assert.deepEqual(h.keys, keys);
     assert.deepEqual(h.trusted, ['agent1']);
