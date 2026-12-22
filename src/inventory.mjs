@@ -1,6 +1,6 @@
 // What this machine can run: agent CLIs on PATH, their models, their efforts.
 // Codex lists its models and efforts in ~/.codex/models_cache.json (machine
-// source). Helium and Neon require an exact match in the Antigravity account's
+// source). Google models require an exact match in the Antigravity account's
 // model inventory. Other models come from the catalog.
 import { join } from 'node:path';
 import { homedir } from 'node:os';
@@ -9,11 +9,16 @@ import { harnesses } from './catalog.mjs';
 import { meta } from './harness.mjs';
 import { mediaJobsOf } from './media.mjs';
 
-export const AGY_INVENTORY_MODELS = new Set(['gemini-4-neon', 'gemini-helium']);
-
 export async function agyModelIds(binary, env) {
   const result = await run(binary, ['models'], { env, timeout: 10_000 });
   return new Set(result.ok ? result.stdout.split('\n').map((line) => line.split('\t', 1)[0].trim()) : []);
+}
+
+// Kimi Code only accepts aliases configured on the local machine.
+export async function kimiFlashEfforts(binary, env) {
+  const result = await run(binary, ['provider', 'list', '--json'], { env, timeout: 10_000 });
+  const entry = result.ok && parseJson(result.stdout)?.models?.['kimi-code/k3.2-flash'];
+  return entry?.model === 'k3.2-flash' && Array.isArray(entry.supportEfforts) ? entry.supportEfforts : [];
 }
 
 export async function inventory({ catalog, env = process.env, config = {}, versions = true } = {}) {
@@ -37,12 +42,11 @@ export async function inventory({ catalog, env = process.env, config = {}, versi
     if (state !== 'installato') continue;
 
     const machine = name === 'codex' ? await codexModels(env, path, version) : null;
-    const checkInventory = name === 'agy' && Object.keys(h.models ?? {}).some((id) => AGY_INVENTORY_MODELS.has(id));
-    const agyIds = checkInventory ? await agyModelIds(path, env) : null;
+    const agyIds = name === 'agy' ? await agyModelIds(path, env) : null;
     const models = machine ?? Object.keys(h.models ?? {}).map((id) => {
       // A media model has no effort: it makes one image, video or audio per job.
       if (mediaJobsOf(catalog.models?.[id]).length) return { model: id, efforts: [], default: null, source: `catalogo multimediale di harma (${catalog.media_generated_at ?? h.verified_on})` };
-      const def = catalog.models?.[id]?.effort_default ?? null;
+      const def = h.models[id].effort_default ?? catalog.models?.[id]?.effort_default ?? null;
       // A CLI with no effort control runs at its own default: list only that.
       if (!h.effort_via) {
         return { model: id, efforts: def ? [def] : [], effort_fixed: true, default: def, source: `catalogo (${h.source}, ${h.verified_on}); effort non impostabile dalla CLI` };
@@ -51,11 +55,18 @@ export async function inventory({ catalog, env = process.env, config = {}, versi
         model: id,
         efforts: h.models[id].effort_values ?? h.effort_values ?? catalog.models?.[id]?.efforts ?? [],
         default: def,
-        source: `catalogo (${h.source}, ${h.verified_on})`,
+        source: `catalogo (${h.models[id].source ?? h.source}, ${h.models[id].verified_on ?? h.verified_on})`,
       };
     });
     for (const mm of models) {
-      if (agyIds && AGY_INVENTORY_MODELS.has(mm.model)) {
+      if (name === 'kimi' && mm.model === 'kimi-k3.2-flash') {
+        const available = await kimiFlashEfforts(path, env);
+        mm.efforts = mm.efforts.filter((effort) => available.includes(effort));
+        if (!mm.efforts.length) continue;
+        if (!mm.efforts.includes(mm.default)) mm.default = null;
+        mm.source = 'kimi provider list';
+      }
+      if (agyIds) {
         mm.efforts = mm.efforts.filter((effort) => agyIds.has(h.models[mm.model].names?.[effort]));
         if (!mm.efforts.length) continue;
         if (!mm.efforts.includes(mm.default)) mm.default = null;

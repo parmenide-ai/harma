@@ -69,12 +69,12 @@ export function harnesses(catalog) {
   return out;
 }
 
-/** AA index for a model at an effort: exact effort, else the model's only/"default" row. */
+/** AA index for a model at an effort: a named effort requires a matching measurement. */
 export function aaIndex(model, effort) {
   const idx = model?.aa?.index;
   if (!idx) return null;
   if (idx[effort] !== undefined) return idx[effort];
-  if (idx.default !== undefined && Object.keys(idx).length === 1) return idx.default;
+  if (!effort && idx.default !== undefined && Object.keys(idx).length === 1) return idx.default;
   return null;
 }
 
@@ -82,6 +82,6 @@ export function aaCost(model, effort) {
   const c = model?.aa?.cost_per_task;
   if (!c) return null;
   if (c[effort] != null) return c[effort];
-  if (Object.keys(c).length === 1) return c.default ?? null;
+  if (!effort && Object.keys(c).length === 1) return c.default ?? null;
   return null;
 }

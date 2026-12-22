@@ -235,6 +235,28 @@ test('dispatch without consent starts nothing and exits 3', async () => {
   assert.equal(sb.state().herdr, undefined); // herdr never called
 });
 
+test('Kimi Flash needs its configured native alias and cannot borrow an unnamed AA score', async (t) => {
+  const sb = sandbox({ bins: ['herdr', 'claude', 'kimi'] });
+  t.after(() => rmSync(sb.root, { recursive: true, force: true }));
+  await run(sb, ['init', '--orchestrator', 'claude:claude-opus-5-6']);
+  sb.clear();
+  const model = 'kimi-k3.2-flash';
+  const launch = ['dispatch', '--name', 'flash', '--model', 'kimi:' + model, '--effort', 'high', '--yes'];
+  assert.equal(await run(sb, ['models', '--json']), 0);
+  assert.ok(!JSON.parse(sb.output()).models.some((m) => m.model === model));
+  assert.equal(await run(sb, launch), 1);
+  assert.equal(agents(sb).length, 0);
+  writeFileSync(join(sb.bin, 'kimi'), `#!/usr/bin/env node
+if (process.argv[2] === 'provider') console.log(JSON.stringify({models: {'kimi-code/k3.2-flash': {model: 'k3.2-flash', supportEfforts: ['high']}}}));
+`);
+  sb.clear();
+  assert.equal(await run(sb, ['models', '--json']), 0);
+  const flash = JSON.parse(sb.output()).models.find((m) => m.model === model);
+  assert.deepEqual(flash?.efforts, ['high']);
+  assert.equal(rankRows(catalog, [flash])[0].index, null);
+  assert.equal(await run(sb, launch), 0);
+});
+
 for (const model of ['gemini-4-neon', 'gemini-helium']) test(`${model} requires the exact account-enabled effort ID`, async (t) => {
   const sb = sandbox({ bins: ['herdr', 'claude', 'agy'] });
   t.after(() => rmSync(sb.root, { recursive: true, force: true }));

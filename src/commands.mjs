@@ -6,7 +6,7 @@ import {
   projectRoot, loadConfig, saveConfig, appendEvent, readEvents, agentsFromEvents,
   writeCache, readCache, hasProject, DEFAULT_CONFIG, ensureGitignore, readText,
 } from './state.mjs';
-import { AGY_INVENTORY_MODELS, agyModelIds, inventory } from './inventory.mjs';
+import { agyModelIds, kimiFlashEfforts, inventory } from './inventory.mjs';
 import { collectCredits } from './credits.mjs';
 import { rankRows, refreshFromAA } from './rank.mjs';
 import { route, taskProfile, TASK_PROFILES } from './route.mjs';
@@ -45,14 +45,18 @@ function installedHarness(c, harness) {
 const emit = (c, flags, data, text) => c.out(flags.json ? JSON.stringify(data, null, 2) : text());
 
 // 1 ─ orchestrator ─────────────────────────────────────────────────────────
+function defaultEffort({ harness, model }, catalog) {
+  return harnesses(catalog)[harness]?.models?.[model]?.effort_default ?? catalog.models?.[model]?.effort_default ?? null;
+}
+
 export async function cmdInit(flags, opts = {}) {
   const c = ctx(opts);
   const root = resolve(opts.cwd ?? process.cwd());
   const cfg = loadConfig(root);
-  if (!flags.orchestrator) throw new HarmaError('Manca --orchestrator <harness>:<model>', { hint: 'es. harma init --orchestrator claude:claude-opus-5-5 --effort high' });
+  if (!flags.orchestrator) throw new HarmaError('Manca --orchestrator <harness>:<model>', { hint: 'es. harma init --orchestrator claude:claude-opus-5-6 --effort high' });
   const t = parseTarget(flags.orchestrator, c.catalog);
   const allowed = effortValues(t.harness, t.model, c.catalog);
-  const effort = flags.effort ?? c.catalog.models?.[t.model]?.effort_default ?? null;
+  const effort = flags.effort ?? defaultEffort(t, c.catalog);
   if (effort && allowed.length && !allowed.includes(effort)) {
     throw new HarmaError(`Effort ${effort} non supportato da ${t.harness}:${t.model}`, { hint: `Valori: ${allowed.join(', ')}` });
   }
@@ -364,7 +368,7 @@ export async function cmdDispatch(flags, opts = {}) {
   let pick;
   if (flags.model) {
     const t = parseTarget(flags.model, c.catalog);
-    pick = { harness: t.harness, model: t.model, effort: flags.effort ?? c.catalog.models?.[t.model]?.effort_default ?? null, why: 'scelto esplicitamente' };
+    pick = { harness: t.harness, model: t.model, effort: flags.effort ?? defaultEffort(t, c.catalog), why: 'scelto esplicitamente' };
   } else if (flags['task-type'] && cfg.roster?.[taskProfile(flags['task-type'], cfg)?.type]) {
     const type = taskProfile(flags['task-type'], cfg).type;
     const chosen = cfg.roster[type];
@@ -462,7 +466,13 @@ export async function cmdDispatch(flags, opts = {}) {
     return { needsConfirmation: true, plan, exitCode: EXIT_NEEDS_CONFIRM };
   }
 
-  if (pick.harness === 'agy' && AGY_INVENTORY_MODELS.has(pick.model) && !machine) {
+  if (pick.harness === 'kimi' && pick.model === 'kimi-k3.2-flash' && !machine) {
+    const efforts = await kimiFlashEfforts(binary, c.env);
+    if (!efforts.length || (pick.effort && !efforts.includes(pick.effort))) {
+      throw new HarmaError('Kimi Code non espone K3.2 Flash con questo effort', { hint: 'Verifica kimi provider list --json' });
+    }
+  }
+  if (pick.harness === 'agy' && !machine) {
     const models = await agyModelIds(binary, c.env);
     if (!models.has(spec.modelId)) {
       throw new HarmaError(`agy models non espone ${spec.modelId}`, { hint: 'Verifica il livello e il piano Antigravity del tuo account' });
